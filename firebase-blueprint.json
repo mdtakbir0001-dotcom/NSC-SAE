@@ -1,0 +1,685 @@
+{
+  "entities": {
+    "StudentProfile": {
+      "title": "StudentProfile",
+      "description": "Private academic profile settings for a signed-in student.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "department": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "semester": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "rollNumber": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "department", "semester", "rollNumber", "createdAt", "updatedAt"]
+    },
+    "RoutineSlot": {
+      "title": "RoutineSlot",
+      "description": "A class routine slot with subject, instructor, room, and schedule time.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 20
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "instructor": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "room": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "dayOfWeek": {
+          "type": "string",
+          "enum": ["Sun", "Mon", "Tue", "Wed", "Thu", "Sat"]
+        },
+        "startTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "endTime": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "code",
+        "title",
+        "instructor",
+        "room",
+        "dayOfWeek",
+        "startTime",
+        "endTime",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CampusNotice": {
+      "title": "CampusNotice",
+      "description": "A college bulletin announcement or official circular.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Academics", "Examinations", "Clubs", "Administration"]
+        },
+        "body": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 1000
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "attachmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attachmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "attachmentKind": {
+          "type": "string",
+          "enum": ["pdf", "image"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "title",
+        "category",
+        "body",
+        "pinned",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MagazineArticle": {
+      "title": "MagazineArticle",
+      "description": "An editorial article, essay, or campus feature for the college magazine.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "subtitle": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Science & Tech", "Campus Life", "Literature", "Opinion"]
+        },
+        "issue": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "readTime": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 24
+        },
+        "body": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 4000
+        },
+        "featured": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "dismissed"]
+        },
+        "reviewNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus", "review"]
+        },
+        "attachmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attachmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "attachmentKind": {
+          "type": "string",
+          "enum": ["pdf", "image"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "title",
+        "subtitle",
+        "category",
+        "issue",
+        "readTime",
+        "body",
+        "featured",
+        "status",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Faculty member introduction and office details for the Faculty Directory.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "designation": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "qualification": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "officeHours": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "bio": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 400
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "name",
+        "designation",
+        "department",
+        "qualification",
+        "officeHours",
+        "bio",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SemesterResult": {
+      "title": "SemesterResult",
+      "description": "Published academic examination result for a student in a given semester.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rollNumber": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "semester": {
+          "type": "string",
+          "enum": [
+            "Semester 1",
+            "Semester 2",
+            "Semester 3",
+            "Semester 4",
+            "Semester 5",
+            "Semester 6",
+            "Semester 7",
+            "Semester 8"
+          ]
+        },
+        "gpa": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Passed", "Withheld", "Improvement"]
+        },
+        "subjects": {
+          "type": "array",
+          "description": "Bounded list of subject grade entries (max 15)."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "attachmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attachmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "attachmentKind": {
+          "type": "string",
+          "enum": ["pdf", "image"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "rollNumber",
+        "studentName",
+        "department",
+        "semester",
+        "gpa",
+        "status",
+        "subjects",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrincipalProfile": {
+      "title": "PrincipalProfile",
+      "description": "Public profile, photo URL, and introduction message for the College Principal displayed on the home hero.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "designation": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "qualification": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "photoUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100000,
+          "description": "Empty, https:// URL, /assets/ path, or bounded compressed image data URL (jpeg/png/webp)."
+        },
+        "message": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "name",
+        "designation",
+        "qualification",
+        "photoUrl",
+        "message",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CampusAttachment": {
+      "title": "CampusAttachment",
+      "description": "Bounded PDF or compressed image attachment uploaded directly from a device for notices or results.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["application/pdf", "image/jpeg", "image/png", "image/webp"]
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["pdf", "image"]
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 30,
+          "maxLength": 950000
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "fileName",
+        "mimeType",
+        "kind",
+        "sizeBytes",
+        "dataUrl",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ResultSheet": {
+      "title": "ResultSheet",
+      "description": "Official semester result sheet published as a PDF or image attachment.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "semester": {
+          "type": "string",
+          "enum": [
+            "Semester 1",
+            "Semester 2",
+            "Semester 3",
+            "Semester 4",
+            "Semester 5",
+            "Semester 6",
+            "Semester 7",
+            "Semester 8"
+          ]
+        },
+        "department": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "attachmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attachmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "attachmentKind": {
+          "type": "string",
+          "enum": ["pdf", "image"]
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "title",
+        "semester",
+        "department",
+        "attachmentId",
+        "attachmentName",
+        "attachmentKind",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/StudentProfile" },
+      "description": "Private student profile document owned by userId."
+    },
+    "/routines/{routineId}": {
+      "schema": { "$ref": "#/entities/RoutineSlot" },
+      "description": "Class routine slots scoped to ownerId."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/CampusNotice" },
+      "description": "College-visible notices and circulars."
+    },
+    "/magazine/{articleId}": {
+      "schema": { "$ref": "#/entities/MagazineArticle" },
+      "description": "College magazine articles visible across campus."
+    },
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "College faculty introductions visible across campus and managed by admins."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/SemesterResult" },
+      "description": "Published semester results visible across campus and managed by admins."
+    },
+    "/resultSheets/{sheetId}": {
+      "schema": { "$ref": "#/entities/ResultSheet" },
+      "description": "Official semester PDF or image result sheets visible across campus and managed by admins."
+    },
+    "/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/CampusAttachment" },
+      "description": "Uploaded PDF or image payloads fetched on demand when opening an attachment."
+    },
+    "/collegeInfo/{docId}": {
+      "schema": { "$ref": "#/entities/PrincipalProfile" },
+      "description": "Public college leadership info document (docId: principal) managed by admins."
+    }
+  }
+}

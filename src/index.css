@@ -1,0 +1,217 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: #f7f8fa;
+    color: #0f172a;
+    overflow-x: clip;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: clip;
+  }
+
+  h1, h2, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@keyframes nsc-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-nsc-marquee {
+  display: flex;
+  width: max-content;
+  animation: nsc-marquee 22s linear infinite;
+}
+
+.animate-nsc-marquee:hover,
+.animate-nsc-marquee:active {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-nsc-marquee {
+    animation: none;
+  }
+}
+
+@keyframes dev-cat-paw-tap {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2.4px);
+  }
+}
+
+@keyframes dev-cat-blink {
+  0%, 44%, 48%, 100% {
+    transform: scaleY(1);
+  }
+  46% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes dev-cat-tail {
+  0%, 100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes dev-cat-ear {
+  0%, 82%, 88%, 100% {
+    transform: rotate(0deg);
+  }
+  85% {
+    transform: rotate(-7deg);
+  }
+}
+
+@keyframes dev-cat-glow {
+  0%, 100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.dev-cat-paw-l {
+  animation: dev-cat-paw-tap 0.42s ease-in-out infinite;
+}
+
+.dev-cat-paw-r {
+  animation: dev-cat-paw-tap 0.42s ease-in-out 0.21s infinite;
+}
+
+.dev-cat-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dev-cat-blink 4.6s ease-in-out infinite;
+}
+
+.dev-cat-tail {
+  transform-box: fill-box;
+  transform-origin: right bottom;
+  animation: dev-cat-tail 2.4s ease-in-out infinite;
+}
+
+.dev-cat-ear {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: dev-cat-ear 5.4s ease-in-out infinite;
+}
+
+.dev-cat-glow {
+  animation: dev-cat-glow 2s ease-in-out infinite;
+}
+
+@keyframes dev-cat-bob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-1.8px);
+  }
+}
+
+@keyframes dev-cat-code-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3.5px);
+  }
+}
+
+@keyframes dev-cat-steam {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateY(-6px);
+    opacity: 0;
+  }
+}
+
+.dev-cat-bob {
+  animation: dev-cat-bob 1.5s ease-in-out infinite;
+}
+
+.dev-cat-code-float {
+  animation: dev-cat-code-float 2.8s ease-in-out infinite;
+}
+
+.dev-cat-steam {
+  animation: dev-cat-steam 2.4s ease-out infinite;
+}
+
+.dev-cat-steam-delay {
+  animation: dev-cat-steam 2.4s ease-out 1.1s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dev-cat-paw-l,
+  .dev-cat-paw-r,
+  .dev-cat-blink,
+  .dev-cat-tail,
+  .dev-cat-ear,
+  .dev-cat-glow,
+  .dev-cat-bob,
+  .dev-cat-code-float,
+  .dev-cat-steam,
+  .dev-cat-steam-delay {
+    animation: none;
+  }
+}

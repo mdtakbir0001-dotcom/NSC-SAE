@@ -1,0 +1,6 @@
+{
+  "name": "CampusQuad",
+  "description": "An academic campus companion for class schedules, course attendance, assignments, campus events, and official notices.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

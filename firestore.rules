@@ -1,0 +1,537 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'md.takbir0001@gmail.com'
+      );
+    }
+
+    function isValidTimePattern(t) {
+      return t is string && t.size() == 5 && t.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function isValidStudentProfile(data, userId) {
+      return data.uid is string
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.department is string
+        && data.department.size() >= 1
+        && data.department.size() <= 80
+        && data.semester is string
+        && data.semester.size() >= 1
+        && data.semester.size() <= 32
+        && data.rollNumber is string
+        && data.rollNumber.size() >= 1
+        && data.rollNumber.size() <= 32
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoutineSlot(data) {
+      return data.ownerId is string
+        && isValidId(data.ownerId)
+        && data.code is string
+        && data.code.size() >= 2
+        && data.code.size() <= 20
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 120
+        && data.instructor is string
+        && data.instructor.size() >= 2
+        && data.instructor.size() <= 80
+        && data.room is string
+        && data.room.size() >= 1
+        && data.room.size() <= 40
+        && data.dayOfWeek in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Sat']
+        && isValidTimePattern(data.startTime)
+        && isValidTimePattern(data.endTime)
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function hasValidOptionalAttachmentMeta(data) {
+      return (!('attachmentId' in data) || (
+          isValidId(data.attachmentId)
+          && 'attachmentName' in data
+          && data.attachmentName is string
+          && data.attachmentName.size() >= 1
+          && data.attachmentName.size() <= 140
+          && 'attachmentKind' in data
+          && data.attachmentKind in ['pdf', 'image']
+        ));
+    }
+
+    function isValidCampusNotice(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 140
+        && data.category in ['Academics', 'Examinations', 'Clubs', 'Administration']
+        && data.body is string
+        && data.body.size() >= 5
+        && data.body.size() <= 1000
+        && data.pinned is bool
+        && data.visibility == 'campus'
+        && hasValidOptionalAttachmentMeta(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMagazineArticle(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 80
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 140
+        && data.subtitle is string
+        && data.subtitle.size() >= 3
+        && data.subtitle.size() <= 200
+        && data.category in ['Science & Tech', 'Campus Life', 'Literature', 'Opinion']
+        && data.issue is string
+        && data.issue.size() >= 2
+        && data.issue.size() <= 40
+        && data.readTime is string
+        && data.readTime.size() >= 2
+        && data.readTime.size() <= 24
+        && data.body is string
+        && data.body.size() >= 20
+        && data.body.size() <= 4000
+        && data.featured is bool
+        && data.status in ['pending', 'approved', 'dismissed']
+        && (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 300))
+        && (
+          (data.status == 'approved' && data.visibility == 'campus') ||
+          (data.status in ['pending', 'dismissed'] && data.visibility == 'review')
+        )
+        && hasValidOptionalAttachmentMeta(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherProfile(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 80
+        && data.designation is string
+        && data.designation.size() >= 2
+        && data.designation.size() <= 80
+        && data.department is string
+        && data.department.size() >= 2
+        && data.department.size() <= 80
+        && data.qualification is string
+        && data.qualification.size() >= 2
+        && data.qualification.size() <= 120
+        && data.officeHours is string
+        && data.officeHours.size() >= 2
+        && data.officeHours.size() <= 80
+        && data.bio is string
+        && data.bio.size() >= 5
+        && data.bio.size() <= 400
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSemesterResult(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.rollNumber is string
+        && data.rollNumber.size() >= 2
+        && data.rollNumber.size() <= 32
+        && data.studentName is string
+        && data.studentName.size() >= 2
+        && data.studentName.size() <= 80
+        && data.department is string
+        && data.department.size() >= 2
+        && data.department.size() <= 80
+        && data.semester in ['Semester 1', 'Semester 2', 'Semester 3', 'Semester 4', 'Semester 5', 'Semester 6', 'Semester 7', 'Semester 8']
+        && data.gpa is number
+        && data.gpa >= 0
+        && data.gpa <= 5
+        && data.status in ['Passed', 'Withheld', 'Improvement']
+        && data.subjects is list
+        && data.subjects.size() >= 1
+        && data.subjects.size() <= 15
+        && data.subjects[0] is map
+        && data.subjects[0].keys().hasAll(['code', 'title', 'marks', 'grade', 'gp'])
+        && data.subjects[0].keys().hasOnly(['code', 'title', 'marks', 'grade', 'gp'])
+        && data.subjects[0].code is string
+        && data.subjects[0].code.size() >= 2
+        && data.subjects[0].code.size() <= 20
+        && data.subjects[0].title is string
+        && data.subjects[0].title.size() >= 2
+        && data.subjects[0].title.size() <= 80
+        && data.subjects[0].marks is number
+        && data.subjects[0].marks >= 0
+        && data.subjects[0].marks <= 100
+        && data.subjects[0].grade is string
+        && data.subjects[0].grade.size() >= 1
+        && data.subjects[0].grade.size() <= 8
+        && data.subjects[0].gp is number
+        && data.subjects[0].gp >= 0
+        && data.subjects[0].gp <= 5
+        && data.visibility == 'campus'
+        && hasValidOptionalAttachmentMeta(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhotoUrl(url) {
+      return url is string && (
+        url == '' ||
+        (url.size() <= 500 && (url.matches('^https://.+') || url.matches('^/assets/.+'))) ||
+        (url.size() >= 30 && url.size() <= 100000 && (
+          url[0:23] == 'data:image/jpeg;base64,' ||
+          url[0:22] == 'data:image/png;base64,' ||
+          url[0:23] == 'data:image/webp;base64,'
+        ))
+      );
+    }
+
+    function isValidPrincipalProfile(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.name is string
+        && data.name.size() >= 2
+        && data.name.size() <= 80
+        && data.designation is string
+        && data.designation.size() >= 2
+        && data.designation.size() <= 80
+        && data.qualification is string
+        && data.qualification.size() <= 120
+        && isValidPhotoUrl(data.photoUrl)
+        && data.message is string
+        && data.message.size() >= 5
+        && data.message.size() <= 500
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttachmentDataUrl(url, mime) {
+      return url is string
+        && url.size() >= 30
+        && url.size() <= 950000
+        && (
+          (mime == 'application/pdf' && url[0:28] == 'data:application/pdf;base64,') ||
+          (mime == 'image/jpeg' && url[0:23] == 'data:image/jpeg;base64,') ||
+          (mime == 'image/png' && url[0:22] == 'data:image/png;base64,') ||
+          (mime == 'image/webp' && url[0:23] == 'data:image/webp;base64,')
+        );
+    }
+
+    function isValidCampusAttachment(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.fileName is string
+        && data.fileName.size() >= 1
+        && data.fileName.size() <= 140
+        && data.mimeType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+        && data.kind in ['pdf', 'image']
+        && (
+          (data.kind == 'pdf' && data.mimeType == 'application/pdf') ||
+          (data.kind == 'image' && data.mimeType in ['image/jpeg', 'image/png', 'image/webp'])
+        )
+        && data.sizeBytes is number
+        && data.sizeBytes >= 1
+        && data.sizeBytes <= 700000
+        && isValidAttachmentDataUrl(data.dataUrl, data.mimeType)
+        && data.visibility in ['campus', 'review']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResultSheet(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 140
+        && data.semester in ['Semester 1', 'Semester 2', 'Semester 3', 'Semester 4', 'Semester 5', 'Semester 6', 'Semester 7', 'Semester 8']
+        && data.department is string
+        && data.department.size() >= 2
+        && data.department.size() <= 80
+        && data.attachmentId is string
+        && isValidId(data.attachmentId)
+        && data.attachmentName is string
+        && data.attachmentName.size() >= 1
+        && data.attachmentName.size() <= 140
+        && data.attachmentKind in ['pdf', 'image']
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
+      allow list, write: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedUser()
+        && request.auth.uid == userId
+        && incoming().keys().hasAll(['uid', 'displayName', 'department', 'semester', 'rollNumber', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'displayName', 'department', 'semester', 'rollNumber', 'createdAt', 'updatedAt'])
+        && isValidStudentProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedUser()
+        && isValidStudentProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (request.auth.uid == userId && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'department', 'semester', 'rollNumber', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /routines/{routineId} {
+      allow get: if isValidId(routineId) && (existing().visibility == 'campus' || isAdmin());
+      allow list: if existing().visibility == 'campus';
+      allow create: if isValidId(routineId)
+        && isAdmin()
+        && incoming().keys().hasAll(['ownerId', 'code', 'title', 'instructor', 'room', 'dayOfWeek', 'startTime', 'endTime', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['ownerId', 'code', 'title', 'instructor', 'room', 'dayOfWeek', 'startTime', 'endTime', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidRoutineSlot(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(routineId)
+        && isAdmin()
+        && isValidRoutineSlot(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'title', 'instructor', 'room', 'dayOfWeek', 'startTime', 'endTime', 'updatedAt']);
+      allow delete: if isValidId(routineId) && isAdmin();
+    }
+
+    match /notices/{noticeId} {
+      allow get: if isValidId(noticeId) && existing().visibility == 'campus';
+      allow list: if existing().visibility == 'campus';
+      allow create: if isValidId(noticeId)
+        && isAdmin()
+        && incoming().keys().hasAll(['authorId', 'authorName', 'title', 'category', 'body', 'pinned', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'category', 'body', 'pinned', 'visibility', 'attachmentId', 'attachmentName', 'attachmentKind', 'createdAt', 'updatedAt'])
+        && isValidCampusNotice(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(noticeId)
+        && isAdmin()
+        && isValidCampusNotice(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'body', 'pinned', 'updatedAt']);
+      allow delete: if isValidId(noticeId) && isAdmin();
+    }
+
+    match /magazine/{articleId} {
+      allow get: if isValidId(articleId) && (
+        existing().visibility == 'campus' ||
+        isAdmin() ||
+        (isVerifiedUser() && existing().authorId == request.auth.uid)
+      );
+      allow list: if existing().visibility == 'campus'
+        || isAdmin()
+        || (isVerifiedUser() && existing().authorId == request.auth.uid);
+      allow create: if isValidId(articleId)
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['authorId', 'authorName', 'title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'featured', 'status', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'featured', 'status', 'visibility', 'reviewNote', 'attachmentId', 'attachmentName', 'attachmentKind', 'createdAt', 'updatedAt'])
+        && isValidMagazineArticle(incoming())
+        && incoming().authorId == request.auth.uid
+        && (
+          isAdmin() || (
+            incoming().status == 'pending'
+            && incoming().visibility == 'review'
+            && incoming().featured == false
+            && !('reviewNote' in incoming())
+          )
+        )
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(articleId)
+        && isVerifiedUser()
+        && isValidMagazineArticle(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'featured', 'status', 'visibility', 'reviewNote', 'updatedAt'])) ||
+          (
+            existing().authorId == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'pending'
+            && incoming().visibility == 'review'
+            && incoming().featured == existing().featured
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(articleId) && isVerifiedUser() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /teachers/{teacherId} {
+      allow get: if isValidId(teacherId) && existing().visibility == 'campus';
+      allow list: if existing().visibility == 'campus';
+      allow create: if isValidId(teacherId)
+        && isAdmin()
+        && incoming().keys().hasAll(['authorId', 'name', 'designation', 'department', 'qualification', 'officeHours', 'bio', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'name', 'designation', 'department', 'qualification', 'officeHours', 'bio', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidTeacherProfile(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(teacherId)
+        && isAdmin()
+        && isValidTeacherProfile(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'designation', 'department', 'qualification', 'officeHours', 'bio', 'updatedAt']);
+      allow delete: if isValidId(teacherId) && isAdmin();
+    }
+
+    match /results/{resultId} {
+      allow get: if isValidId(resultId) && existing().visibility == 'campus';
+      allow list: if existing().visibility == 'campus';
+      allow create: if isValidId(resultId)
+        && isAdmin()
+        && incoming().keys().hasAll(['authorId', 'rollNumber', 'studentName', 'department', 'semester', 'gpa', 'status', 'subjects', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'rollNumber', 'studentName', 'department', 'semester', 'gpa', 'status', 'subjects', 'visibility', 'attachmentId', 'attachmentName', 'attachmentKind', 'createdAt', 'updatedAt'])
+        && isValidSemesterResult(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(resultId)
+        && isAdmin()
+        && isValidSemesterResult(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rollNumber', 'studentName', 'department', 'semester', 'gpa', 'status', 'subjects', 'updatedAt']);
+      allow delete: if isValidId(resultId) && isAdmin();
+    }
+
+    match /attachments/{attachmentId} {
+      allow get: if isValidId(attachmentId) && (
+        existing().visibility == 'campus' ||
+        isAdmin() ||
+        (isVerifiedUser() && existing().authorId == request.auth.uid)
+      );
+      allow list: if false;
+      allow create: if isValidId(attachmentId)
+        && isVerifiedUser()
+        && incoming().keys().hasAll(['authorId', 'fileName', 'mimeType', 'kind', 'sizeBytes', 'dataUrl', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'fileName', 'mimeType', 'kind', 'sizeBytes', 'dataUrl', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidCampusAttachment(incoming())
+        && (incoming().visibility == 'review' || isAdmin())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(attachmentId)
+        && isAdmin()
+        && isValidCampusAttachment(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().fileName == existing().fileName
+        && incoming().mimeType == existing().mimeType
+        && incoming().kind == existing().kind
+        && incoming().sizeBytes == existing().sizeBytes
+        && incoming().dataUrl == existing().dataUrl
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['visibility', 'updatedAt']);
+      allow delete: if isValidId(attachmentId) && isVerifiedUser() && (existing().authorId == request.auth.uid || isAdmin());
+    }
+
+    match /resultSheets/{sheetId} {
+      allow get: if isValidId(sheetId) && existing().visibility == 'campus';
+      allow list: if existing().visibility == 'campus';
+      allow create: if isValidId(sheetId)
+        && isAdmin()
+        && incoming().keys().hasAll(['authorId', 'title', 'semester', 'department', 'attachmentId', 'attachmentName', 'attachmentKind', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'title', 'semester', 'department', 'attachmentId', 'attachmentName', 'attachmentKind', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidResultSheet(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(sheetId) && isAdmin();
+    }
+
+    match /collegeInfo/{docId} {
+      allow get: if isValidId(docId) && docId == 'principal' && (resource == null || existing().visibility == 'campus');
+      allow list: if false;
+      allow create: if isValidId(docId)
+        && docId == 'principal'
+        && isAdmin()
+        && incoming().keys().hasAll(['authorId', 'name', 'designation', 'qualification', 'photoUrl', 'message', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'name', 'designation', 'qualification', 'photoUrl', 'message', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidPrincipalProfile(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && docId == 'principal'
+        && isAdmin()
+        && isValidPrincipalProfile(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'designation', 'qualification', 'photoUrl', 'message', 'updatedAt']);
+      allow delete: if isValidId(docId) && docId == 'principal' && isAdmin();
+    }
+  }
+}
