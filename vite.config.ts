@@ -12,29 +12,42 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        injectRegister: false,
         includeAssets: [
           'apple-touch-icon.png',
           'pwa-192x192.png',
+          'pwa-maskable-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
         ],
         manifest: {
           id: '/',
-          name: 'Narsingdi Science College Portal',
-          short_name: 'NSC Portal',
+          name: 'Narsingdi Science College',
+          short_name: 'NSC',
           description:
-            'Class routine, official notices, faculty directory, semester results, and campus magazine for Narsingdi Science College.',
+            'Official campus portal for Narsingdi Science College: class routine, notices, faculty directory, semester results, and campus magazine.',
+          lang: 'en',
+          dir: 'ltr',
           theme_color: '#0f1e36',
           background_color: '#0f1e36',
           display: 'standalone',
+          orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
+          categories: ['education'],
+          prefer_related_applications: false,
           icons: [
             {
               src: '/pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'maskable',
             },
             {
               src: '/pwa-512x512.png',
@@ -52,8 +65,18 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/__\/auth\//, /^\/api\//],
+          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}', 'pwa-*.png', 'apple-touch-icon.png'],
           runtimeCaching: [
+            {
+              urlPattern:
+                /^https:\/\/(firestore|identitytoolkit|securetoken|firebaseinstallations|firebase)\.googleapis\.com\/.*/i,
+              handler: 'NetworkOnly',
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

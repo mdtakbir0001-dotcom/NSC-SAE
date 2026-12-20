@@ -17,7 +17,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
       <button
         type="button"
         onClick={() => void install()}
-        aria-label="Install NSC Portal App"
+        aria-label="Install Narsingdi Science College App"
         className={`inline-flex items-center justify-center gap-1.5 font-medium text-[#0f2942] bg-amber-300/90 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
           compact
             ? 'px-2.5 py-1.5 min-h-[38px] text-xs'
@@ -25,7 +25,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
         }`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>{compact ? 'App' : 'Install App'}</span>
+        <span>{compact ? 'Install' : 'Install App'}</span>
       </button>
     );
   }
@@ -36,7 +36,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          aria-label="Add NSC Portal to iPhone Home Screen"
+          aria-label="Install Narsingdi Science College on iPhone Home Screen"
           className={`inline-flex items-center justify-center gap-1.5 font-medium text-[#0f2942] bg-amber-300/90 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
             compact
               ? 'px-2.5 py-1.5 min-h-[38px] text-xs'
@@ -44,7 +44,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
           }`}
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
-          <span>{compact ? 'App' : 'Add App'}</span>
+          <span>{compact ? 'Install' : 'Install App'}</span>
         </button>
 
         {showIOSGuide && (
@@ -84,7 +84,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
                   <strong className="text-slate-900">Add to Home Screen</strong>.
                 </li>
                 <li>
-                  Tap <strong className="text-slate-900">Add</strong> to launch NSC Portal like a native app.
+                  Tap <strong className="text-slate-900">Add</strong> to launch Narsingdi Science College like a native app.
                 </li>
               </ol>
               <button
