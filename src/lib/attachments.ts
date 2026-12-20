@@ -124,17 +124,30 @@ export async function prepareAttachmentFromFile(file: File): Promise<DraftAttach
   throw new Error('Please choose a PDF file or a JPG, PNG, or WebP image.');
 }
 
-export function dataUrlToBlobUrl(dataUrl: string, fallbackMime = 'application/octet-stream'): string {
+const ALLOWED_BLOB_MIMES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]);
+
+export function dataUrlToBlobUrl(dataUrl: string, _fallbackMime = 'application/pdf'): string {
   const commaIdx = dataUrl.indexOf(',');
-  if (commaIdx === -1) return dataUrl;
+  if (commaIdx === -1 || !dataUrl.startsWith('data:')) return '';
   const header = dataUrl.slice(0, commaIdx);
-  const mimeMatch = /data:([^;]+)/.exec(header);
-  const mimeType = mimeMatch?.[1] || fallbackMime;
-  const binary = atob(dataUrl.slice(commaIdx + 1));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+  const mimeMatch = /^data:([^;]+);base64$/i.exec(header);
+  if (!mimeMatch) return '';
+  const mimeType = mimeMatch[1].toLowerCase();
+  if (!ALLOWED_BLOB_MIMES.has(mimeType)) return '';
+  try {
+    const binary = atob(dataUrl.slice(commaIdx + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: mimeType });
+    return URL.createObjectURL(blob);
+  } catch {
+    return '';
   }
-  const blob = new Blob([bytes], { type: mimeType });
-  return URL.createObjectURL(blob);
 }

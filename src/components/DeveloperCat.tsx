@@ -59,7 +59,7 @@ export function DeveloperCat() {
             : 'Developer cat coding — tap him'
       }
       title={isSleeping ? 'Tap to wake up!' : 'Tap me!'}
-      className="group relative block select-none cursor-pointer w-[96px] h-[70px] sm:w-[118px] sm:h-[84px] rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8] active:scale-95 transition-transform"
+      className="group relative block select-none cursor-pointer w-[86px] h-[62px] sm:w-[118px] sm:h-[84px] rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1d4ed8] active:scale-95 transition-transform"
     >
       <svg
         viewBox="0 0 144 102"

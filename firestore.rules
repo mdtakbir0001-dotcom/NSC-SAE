@@ -92,6 +92,18 @@ service cloud.firestore {
         ));
     }
 
+    function isValidOptionalDisplayDate(data) {
+      return !('displayDate' in data) || (
+        data.displayDate is string
+        && data.displayDate.size() == 10
+        && data.displayDate.matches('^\\d{4}-\\d{2}-\\d{2}$')
+      );
+    }
+
+    function isValidOptionalImageUrl(data) {
+      return !('imageUrl' in data) || isValidPhotoUrl(data.imageUrl);
+    }
+
     function isValidCampusNotice(data) {
       return data.authorId is string
         && isValidId(data.authorId)
@@ -107,6 +119,7 @@ service cloud.firestore {
         && data.body.size() <= 1000
         && data.pinned is bool
         && data.visibility == 'campus'
+        && isValidOptionalDisplayDate(data)
         && hasValidOptionalAttachmentMeta(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -141,6 +154,8 @@ service cloud.firestore {
           (data.status == 'approved' && data.visibility == 'campus') ||
           (data.status in ['pending', 'dismissed'] && data.visibility == 'review')
         )
+        && isValidOptionalDisplayDate(data)
+        && isValidOptionalImageUrl(data)
         && hasValidOptionalAttachmentMeta(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -243,6 +258,42 @@ service cloud.firestore {
         && data.message is string
         && data.message.size() >= 5
         && data.message.size() <= 500
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeedStatus(data) {
+      return data.seededBy is string
+        && isValidId(data.seededBy)
+        && data.noticesSeeded is bool
+        && data.resultsSeeded is bool
+        && data.magazineSeeded is bool
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOfficialRoutine(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.title is string
+        && data.title.size() >= 3
+        && data.title.size() <= 140
+        && data.attachmentId is string
+        && isValidId(data.attachmentId)
+        && data.attachmentName is string
+        && data.attachmentName.size() >= 1
+        && data.attachmentName.size() <= 140
+        && data.attachmentKind in ['pdf', 'image']
+        && data.mimeType in ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+        && (
+          (data.attachmentKind == 'pdf' && data.mimeType == 'application/pdf') ||
+          (data.attachmentKind == 'image' && data.mimeType in ['image/jpeg', 'image/png', 'image/webp'])
+        )
+        && data.sizeBytes is number
+        && data.sizeBytes >= 1
+        && data.sizeBytes <= 700000
         && data.visibility == 'campus'
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -363,7 +414,7 @@ service cloud.firestore {
       allow create: if isValidId(noticeId)
         && isAdmin()
         && incoming().keys().hasAll(['authorId', 'authorName', 'title', 'category', 'body', 'pinned', 'visibility', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'category', 'body', 'pinned', 'visibility', 'attachmentId', 'attachmentName', 'attachmentKind', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'category', 'body', 'pinned', 'visibility', 'displayDate', 'attachmentId', 'attachmentName', 'attachmentKind', 'createdAt', 'updatedAt'])
         && isValidCampusNotice(incoming())
         && incoming().authorId == request.auth.uid
         && incoming().createdAt == request.time
@@ -374,7 +425,7 @@ service cloud.firestore {
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'body', 'pinned', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'body', 'pinned', 'displayDate', 'attachmentId', 'attachmentName', 'attachmentKind', 'updatedAt']);
       allow delete: if isValidId(noticeId) && isAdmin();
     }
 
@@ -390,7 +441,7 @@ service cloud.firestore {
       allow create: if isValidId(articleId)
         && isVerifiedUser()
         && incoming().keys().hasAll(['authorId', 'authorName', 'title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'featured', 'status', 'visibility', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'featured', 'status', 'visibility', 'reviewNote', 'attachmentId', 'attachmentName', 'attachmentKind', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'featured', 'status', 'visibility', 'reviewNote', 'displayDate', 'imageUrl', 'attachmentId', 'attachmentName', 'attachmentKind', 'createdAt', 'updatedAt'])
         && isValidMagazineArticle(incoming())
         && incoming().authorId == request.auth.uid
         && (
@@ -410,7 +461,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'featured', 'status', 'visibility', 'reviewNote', 'updatedAt'])) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['authorName', 'title', 'subtitle', 'category', 'issue', 'readTime', 'body', 'featured', 'status', 'visibility', 'reviewNote', 'displayDate', 'imageUrl', 'attachmentId', 'attachmentName', 'attachmentKind', 'updatedAt'])) ||
           (
             existing().authorId == request.auth.uid
             && existing().status == 'pending'
@@ -461,7 +512,7 @@ service cloud.firestore {
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['rollNumber', 'studentName', 'department', 'semester', 'gpa', 'status', 'subjects', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['rollNumber', 'studentName', 'department', 'semester', 'gpa', 'status', 'subjects', 'attachmentId', 'attachmentName', 'attachmentKind', 'updatedAt']);
       allow delete: if isValidId(resultId) && isAdmin();
     }
 
@@ -512,26 +563,56 @@ service cloud.firestore {
     }
 
     match /collegeInfo/{docId} {
-      allow get: if isValidId(docId) && docId == 'principal' && (resource == null || existing().visibility == 'campus');
+      allow get: if isValidId(docId) && (
+        (docId == 'principal' && (resource == null || existing().visibility == 'campus')) ||
+        (docId == 'officialRoutine' && (resource == null || existing().visibility == 'campus')) ||
+        (docId == 'seedStatus' && isAdmin())
+      );
       allow list: if false;
-      allow create: if isValidId(docId)
-        && docId == 'principal'
-        && isAdmin()
-        && incoming().keys().hasAll(['authorId', 'name', 'designation', 'qualification', 'photoUrl', 'message', 'visibility', 'createdAt', 'updatedAt'])
-        && incoming().keys().hasOnly(['authorId', 'name', 'designation', 'qualification', 'photoUrl', 'message', 'visibility', 'createdAt', 'updatedAt'])
-        && isValidPrincipalProfile(incoming())
-        && incoming().authorId == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+      allow create: if isValidId(docId) && isAdmin() && (
+        (
+          docId == 'principal'
+          && incoming().keys().hasAll(['authorId', 'name', 'designation', 'qualification', 'photoUrl', 'message', 'visibility', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['authorId', 'name', 'designation', 'qualification', 'photoUrl', 'message', 'visibility', 'createdAt', 'updatedAt'])
+          && isValidPrincipalProfile(incoming())
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+        ) || (
+          docId == 'seedStatus'
+          && incoming().keys().hasAll(['seededBy', 'noticesSeeded', 'resultsSeeded', 'magazineSeeded', 'visibility', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['seededBy', 'noticesSeeded', 'resultsSeeded', 'magazineSeeded', 'visibility', 'createdAt', 'updatedAt'])
+          && isValidSeedStatus(incoming())
+          && incoming().seededBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+        ) || (
+          docId == 'officialRoutine'
+          && incoming().keys().hasAll(['authorId', 'title', 'attachmentId', 'attachmentName', 'attachmentKind', 'mimeType', 'sizeBytes', 'visibility', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['authorId', 'title', 'attachmentId', 'attachmentName', 'attachmentKind', 'mimeType', 'sizeBytes', 'visibility', 'createdAt', 'updatedAt'])
+          && isValidOfficialRoutine(incoming())
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+        )
+      );
       allow update: if isValidId(docId)
-        && docId == 'principal'
         && isAdmin()
-        && isValidPrincipalProfile(incoming())
         && incoming().authorId == existing().authorId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'designation', 'qualification', 'photoUrl', 'message', 'updatedAt']);
-      allow delete: if isValidId(docId) && docId == 'principal' && isAdmin();
+        && (
+          (
+            docId == 'principal'
+            && isValidPrincipalProfile(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'designation', 'qualification', 'photoUrl', 'message', 'updatedAt'])
+          ) || (
+            docId == 'officialRoutine'
+            && isValidOfficialRoutine(incoming())
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'attachmentId', 'attachmentName', 'attachmentKind', 'mimeType', 'sizeBytes', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(docId) && (docId == 'principal' || docId == 'officialRoutine') && isAdmin();
     }
   }
 }

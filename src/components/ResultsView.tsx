@@ -4,6 +4,7 @@ import {
   ChevronUp,
   FileText,
   Image as ImageIcon,
+  Pencil,
   Plus,
   Search,
   Share2,
@@ -23,6 +24,7 @@ import {
   type SubjectGrade,
 } from '../types/campus';
 import { AttachmentField } from './AttachmentField';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 interface ResultsViewProps {
   results: SemesterResult[];
@@ -34,6 +36,15 @@ interface ResultsViewProps {
       'id' | 'authorId' | 'visibility' | 'attachmentId' | 'attachmentName' | 'attachmentKind'
     >,
     attachment: DraftAttachment | null,
+  ) => Promise<void>;
+  onUpdateResult: (
+    resultId: string,
+    result: Omit<
+      SemesterResult,
+      'id' | 'authorId' | 'visibility' | 'attachmentId' | 'attachmentName' | 'attachmentKind'
+    >,
+    attachment?: DraftAttachment | null,
+    removeAttachment?: boolean,
   ) => Promise<void>;
   onDeleteResult: (result: SemesterResult) => Promise<void>;
   onPublishResultSheet: (
@@ -67,6 +78,7 @@ export function ResultsView({
   resultSheets,
   isAdmin,
   onPublishResult,
+  onUpdateResult,
   onDeleteResult,
   onPublishResultSheet,
   onDeleteResultSheet,
@@ -76,8 +88,13 @@ export function ResultsView({
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [showPublishForm, setShowPublishForm] = useState(false);
+  const [editingResultId, setEditingResultId] = useState<string | null>(null);
+  const [existingAttachmentName, setExistingAttachmentName] = useState('');
+  const [removeExistingAttachment, setRemoveExistingAttachment] = useState(false);
   const [showSheetForm, setShowSheetForm] = useState(false);
   const [sharedResultId, setSharedResultId] = useState<string | null>(null);
+  const [pendingDeleteResult, setPendingDeleteResult] = useState<SemesterResult | null>(null);
+  const [pendingDeleteSheet, setPendingDeleteSheet] = useState<ResultSheet | null>(null);
 
   async function handleShareResult(res: SemesterResult) {
     const subjectLines = res.subjects
@@ -199,6 +216,45 @@ export function ResultsView({
     return Number(avg.toFixed(2));
   }, [subjects]);
 
+  function startEditResult(res: SemesterResult) {
+    setEditingResultId(res.id);
+    setRollNumber(res.rollNumber);
+    setStudentName(res.studentName);
+    setDepartment(res.department);
+    setSemester(res.semester);
+    setStatus(res.status);
+    setSubjects(
+      res.subjects.length > 0
+        ? res.subjects.map((s) => ({ ...s }))
+        : [{ ...EMPTY_SUBJECT }],
+    );
+    setResultAttachment(null);
+    setExistingAttachmentName(res.attachmentName || '');
+    setRemoveExistingAttachment(false);
+    setFormError('');
+    setShowSheetForm(false);
+    setShowPublishForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function resetPublishForm() {
+    setEditingResultId(null);
+    setRollNumber('');
+    setStudentName('');
+    setDepartment('Science Division');
+    setSemester('Semester 1');
+    setStatus('Passed');
+    setSubjects([
+      { code: 'PHY 101', title: 'Physics I', marks: 84, grade: 'A+', gp: 5.0 },
+      { code: 'MAT 105', title: 'Higher Mathematics I', marks: 80, grade: 'A+', gp: 5.0 },
+    ]);
+    setResultAttachment(null);
+    setExistingAttachmentName('');
+    setRemoveExistingAttachment(false);
+    setFormError('');
+    setShowPublishForm(false);
+  }
+
   async function handlePublishSubmit(e: FormEvent) {
     e.preventDefault();
     setFormError('');
@@ -225,24 +281,28 @@ export function ResultsView({
 
     setSubmitting(true);
     try {
-      await onPublishResult(
-        {
-          rollNumber: rollNumber.trim().toUpperCase().slice(0, 32),
-          studentName: studentName.trim().slice(0, 80),
-          department: department.trim().slice(0, 80),
-          semester,
-          gpa: draftGpa,
-          status,
-          subjects: cleanedSubjects,
-        },
-        resultAttachment,
-      );
-      setRollNumber('');
-      setStudentName('');
-      setResultAttachment(null);
-      setShowPublishForm(false);
+      const payload = {
+        rollNumber: rollNumber.trim().toUpperCase().slice(0, 32),
+        studentName: studentName.trim().slice(0, 80),
+        department: department.trim().slice(0, 80),
+        semester,
+        gpa: draftGpa,
+        status,
+        subjects: cleanedSubjects,
+      };
+      if (editingResultId) {
+        await onUpdateResult(
+          editingResultId,
+          payload,
+          resultAttachment,
+          removeExistingAttachment,
+        );
+      } else {
+        await onPublishResult(payload, resultAttachment);
+      }
+      resetPublishForm();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to publish semester result.');
+      setFormError(err instanceof Error ? err.message : 'Unable to save semester result.');
     } finally {
       setSubmitting(false);
     }
@@ -308,8 +368,13 @@ export function ResultsView({
             <button
               type="button"
               onClick={() => {
-                setShowPublishForm((prev) => !prev);
-                setShowSheetForm(false);
+                if (showPublishForm) {
+                  resetPublishForm();
+                } else {
+                  setEditingResultId(null);
+                  setShowSheetForm(false);
+                  setShowPublishForm(true);
+                }
               }}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium text-[#0f2942] bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
@@ -408,7 +473,7 @@ export function ResultsView({
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <h2 className="font-display text-lg font-semibold text-slate-900">
-              Publish Semester Marksheet
+              {editingResultId ? 'Edit Semester Result' : 'Publish Semester Marksheet'}
             </h2>
             <p className="font-mono text-sm font-semibold text-[#0f2942] tabular-nums">
               Calculated GPA: {draftGpa.toFixed(2)} / 5.00
@@ -560,16 +625,38 @@ export function ResultsView({
             </div>
           </div>
 
+          {editingResultId && existingAttachmentName && !removeExistingAttachment && !resultAttachment && (
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+              <span className="truncate text-slate-700 font-medium">
+                Current marksheet file: {existingAttachmentName}
+              </span>
+              <button
+                type="button"
+                onClick={() => setRemoveExistingAttachment(true)}
+                className="text-red-700 hover:underline font-medium shrink-0"
+              >
+                Remove
+              </button>
+            </div>
+          )}
+
           <AttachmentField
             value={resultAttachment}
-            onChange={setResultAttachment}
-            label="Attach Marksheet PDF or Image (Optional)"
+            onChange={(next) => {
+              setResultAttachment(next);
+              if (next) setRemoveExistingAttachment(false);
+            }}
+            label={
+              editingResultId
+                ? 'Replace or Add Marksheet PDF / Image (Optional)'
+                : 'Attach Marksheet PDF or Image (Optional)'
+            }
           />
 
           <div className="flex justify-end gap-3 pt-2">
             <button
               type="button"
-              onClick={() => setShowPublishForm(false)}
+              onClick={resetPublishForm}
               className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900"
             >
               Cancel
@@ -579,7 +666,7 @@ export function ResultsView({
               disabled={submitting}
               className="px-5 py-2 text-sm font-medium text-white bg-[#0f2942] hover:bg-[#173c5f] disabled:opacity-50 rounded-lg"
             >
-              {submitting ? 'Publishing...' : 'Publish Result'}
+              {submitting ? 'Saving...' : editingResultId ? 'Save Changes' : 'Publish Result'}
             </button>
           </div>
         </form>
@@ -605,11 +692,32 @@ export function ResultsView({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-full overflow-x-auto no-scrollbar">
+        {/* Easy native selector on small phones */}
+        <div className="sm:hidden">
+          <label htmlFor="mobile-semester-select" className="sr-only">
+            Select Semester
+          </label>
+          <select
+            id="mobile-semester-select"
+            value={selectedSemester}
+            onChange={(e) => setSelectedSemester(e.target.value as 'All' | SemesterName)}
+            className="w-full px-3.5 py-2.5 min-h-[44px] text-base font-medium text-slate-900 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f1e36]"
+          >
+            <option value="All">All Semesters (1 – 8)</option>
+            {ALL_SEMESTERS.map((sem) => (
+              <option key={sem} value={sem}>
+                {sem}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Segmented tabs on tablet/desktop */}
+        <div className="hidden sm:flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-full overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => setSelectedSemester('All')}
-            className={`px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               selectedSemester === 'All'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
@@ -622,7 +730,7 @@ export function ResultsView({
               key={sem}
               type="button"
               onClick={() => setSelectedSemester(sem)}
-              className={`px-3 py-2 sm:py-1.5 min-h-[38px] sm:min-h-0 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 selectedSemester === sem
                   ? 'bg-white text-slate-900 shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -716,7 +824,7 @@ export function ResultsView({
                   {isAdmin && (
                     <button
                       type="button"
-                      onClick={() => void onDeleteResultSheet(sheet)}
+                      onClick={() => setPendingDeleteSheet(sheet)}
                       aria-label={`Delete ${sheet.title}`}
                       className="p-2 text-slate-400 hover:text-red-700 rounded-lg transition-colors"
                     >
@@ -835,58 +943,122 @@ export function ResultsView({
                         )}
                       </button>
 
-                      {isAdmin && !res.isStarter && (
-                        <button
-                          type="button"
-                          onClick={() => void onDeleteResult(res)}
-                          aria-label={`Delete result for ${res.rollNumber}`}
-                          className="p-2.5 sm:p-1.5 text-slate-400 hover:text-red-700 rounded transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                      {isAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => startEditResult(res)}
+                            aria-label={`Edit result for ${res.rollNumber}`}
+                            title="Edit result"
+                            className="p-2.5 sm:p-1.5 text-slate-400 hover:text-[#0f1e36] rounded transition-colors"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPendingDeleteResult(res)}
+                            aria-label={`Delete result for ${res.rollNumber}`}
+                            title="Delete result"
+                            className="p-2.5 sm:p-1.5 text-slate-400 hover:text-red-700 rounded transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
                 </div>
 
                 {isExpanded && (
-                  <div className="border-t border-slate-100 overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="bg-slate-50/80 border-b border-slate-100 text-[11px] sm:text-xs font-medium text-slate-500">
-                          <th className="py-2.5 px-3 sm:px-6 whitespace-nowrap">Code</th>
-                          <th className="py-2.5 px-3 sm:px-4">Subject</th>
-                          <th className="py-2.5 px-3 sm:px-4 text-right whitespace-nowrap">Marks</th>
-                          <th className="py-2.5 px-3 sm:px-4 text-right whitespace-nowrap">Grade</th>
-                          <th className="py-2.5 px-3 sm:px-6 text-right whitespace-nowrap">GP</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-xs sm:text-sm">
-                        {res.subjects.map((sub, i) => (
-                          <tr key={`${res.id}-${sub.code}-${i}`}>
-                            <td className="py-2.5 px-3 sm:px-6 font-mono text-[11px] sm:text-xs font-medium text-[#0f2942] whitespace-nowrap">
+                  <>
+                    {/* Mobile Subject Cards (no cramped table scrolling) */}
+                    <ul className="sm:hidden border-t border-slate-100 divide-y divide-slate-100 px-4">
+                      {res.subjects.map((sub, i) => (
+                        <li
+                          key={`${res.id}-m-${sub.code}-${i}`}
+                          className="py-3 flex items-start justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-mono text-[11px] font-semibold text-[#0f1e36]">
                               {sub.code}
-                            </td>
-                            <td className="py-2.5 px-3 sm:px-4 text-slate-800 min-w-[140px]">{sub.title}</td>
-                            <td className="py-2.5 px-3 sm:px-4 text-right font-mono tabular-nums text-slate-700">
-                              {sub.marks}
-                            </td>
-                            <td className="py-2.5 px-3 sm:px-4 text-right font-mono font-semibold text-slate-900">
-                              {sub.grade}
-                            </td>
-                            <td className="py-2.5 px-3 sm:px-6 text-right font-mono tabular-nums text-slate-700">
-                              {sub.gp.toFixed(2)}
-                            </td>
+                            </p>
+                            <p className="mt-0.5 text-sm font-medium text-slate-900 leading-snug">
+                              {sub.title}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0 tabular-nums font-mono">
+                            <p className="text-sm font-semibold text-slate-900">{sub.grade}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {sub.marks} · GP {sub.gp.toFixed(2)}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+
+                    {/* Tablet / Desktop Responsive Table */}
+                    <div className="hidden sm:block border-t border-slate-100 overflow-x-auto">
+                      <table className="w-full text-left border-collapse">
+                        <thead>
+                          <tr className="bg-slate-50/80 border-b border-slate-100 text-xs font-medium text-slate-500">
+                            <th className="py-2.5 px-6 whitespace-nowrap">Code</th>
+                            <th className="py-2.5 px-4">Subject</th>
+                            <th className="py-2.5 px-4 text-right whitespace-nowrap">Marks</th>
+                            <th className="py-2.5 px-4 text-right whitespace-nowrap">Grade</th>
+                            <th className="py-2.5 px-6 text-right whitespace-nowrap">GP</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 text-sm">
+                          {res.subjects.map((sub, i) => (
+                            <tr key={`${res.id}-${sub.code}-${i}`}>
+                              <td className="py-2.5 px-6 font-mono text-xs font-medium text-[#0f1e36] whitespace-nowrap">
+                                {sub.code}
+                              </td>
+                              <td className="py-2.5 px-4 text-slate-800 min-w-[140px]">{sub.title}</td>
+                              <td className="py-2.5 px-4 text-right font-mono tabular-nums text-slate-700">
+                                {sub.marks}
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-mono font-semibold text-slate-900">
+                                {sub.grade}
+                              </td>
+                              <td className="py-2.5 px-6 text-right font-mono tabular-nums text-slate-700">
+                                {sub.gp.toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </section>
             );
           })}
         </div>
+      )}
+
+      {pendingDeleteResult && (
+        <ConfirmDeleteModal
+          itemType="Result"
+          itemName={`${pendingDeleteResult.studentName} (${pendingDeleteResult.rollNumber} · ${pendingDeleteResult.semester})`}
+          onConfirm={async () => {
+            const target = pendingDeleteResult;
+            await onDeleteResult(target);
+            if (editingResultId === target.id) resetPublishForm();
+          }}
+          onCancel={() => setPendingDeleteResult(null)}
+        />
+      )}
+
+      {pendingDeleteSheet && (
+        <ConfirmDeleteModal
+          itemType="Result Sheet"
+          itemName={pendingDeleteSheet.title}
+          onConfirm={async () => {
+            await onDeleteResultSheet(pendingDeleteSheet);
+          }}
+          onCancel={() => setPendingDeleteSheet(null)}
+        />
       )}
     </div>
   );

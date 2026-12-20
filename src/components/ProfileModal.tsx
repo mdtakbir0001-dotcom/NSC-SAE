@@ -1,15 +1,24 @@
-import { X } from 'lucide-react';
+import { ShieldCheck, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import type { StudentProfile } from '../types/campus';
 
 interface ProfileModalProps {
   profile: StudentProfile;
+  isAdmin?: boolean;
+  onOpenAdminPanel?: () => void;
   onSave: (updated: Pick<StudentProfile, 'displayName' | 'department' | 'semester' | 'rollNumber'>) => Promise<void>;
   onSignOut: () => Promise<void>;
   onClose: () => void;
 }
 
-export function ProfileModal({ profile, onSave, onSignOut, onClose }: ProfileModalProps) {
+export function ProfileModal({
+  profile,
+  isAdmin = false,
+  onOpenAdminPanel,
+  onSave,
+  onSignOut,
+  onClose,
+}: ProfileModalProps) {
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [department, setDepartment] = useState(profile.department);
   const [semester, setSemester] = useState(profile.semester);
@@ -62,6 +71,20 @@ export function ProfileModal({ profile, onSave, onSignOut, onClose }: ProfileMod
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {isAdmin && onOpenAdminPanel && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenAdminPanel();
+            }}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-[#0f1e36] hover:bg-[#173c5f] rounded-xl transition-colors"
+          >
+            <ShieldCheck className="w-4 h-4 text-amber-300" />
+            <span>Open Admin Panel (Notices, Results, Magazine)</span>
+          </button>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && (

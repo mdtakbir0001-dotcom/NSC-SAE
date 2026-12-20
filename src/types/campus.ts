@@ -1,4 +1,4 @@
-export type CampusTab = 'routine' | 'notice' | 'teachers' | 'results' | 'magazine';
+export type CampusTab = 'home' | 'routine' | 'notice' | 'teachers' | 'results' | 'magazine' | 'more';
 
 export type DayOfWeek = 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Sat';
 export type NoticeCategory = 'Academics' | 'Examinations' | 'Clubs' | 'Administration';
@@ -68,6 +68,18 @@ export interface RoutineSlot {
   isStarter?: boolean;
 }
 
+export interface OfficialRoutineDoc {
+  authorId: string;
+  title: string;
+  attachmentId: string;
+  attachmentName: string;
+  attachmentKind: AttachmentKind;
+  mimeType: AttachmentMimeType;
+  sizeBytes: number;
+  visibility: 'campus';
+  updatedAtLabel?: string;
+}
+
 export interface CampusNotice {
   id: string;
   authorId: string;
@@ -80,6 +92,7 @@ export interface CampusNotice {
   attachmentId?: string;
   attachmentName?: string;
   attachmentKind?: AttachmentKind;
+  displayDate?: string;
   createdAtLabel?: string;
   isStarter?: boolean;
 }
@@ -102,6 +115,7 @@ export interface MagazineArticle {
   attachmentId?: string;
   attachmentName?: string;
   attachmentKind?: AttachmentKind;
+  displayDate?: string;
   createdAtLabel?: string;
   isStarter?: boolean;
 }
@@ -197,6 +211,8 @@ export const FIELD_LIMITS = {
   principalQualification: { min: 0, max: 120 },
   principalPhotoUrl: { min: 0, max: 100000 },
   principalMessage: { min: 5, max: 500 },
+  magazineImageUrl: { min: 0, max: 100000 },
+  datePattern: /^\d{4}-\d{2}-\d{2}$/,
   attachmentName: { min: 1, max: 140 },
   attachmentMaxBytes: 700000,
   attachmentMaxDataUrl: 950000,

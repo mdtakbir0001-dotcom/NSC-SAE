@@ -5,6 +5,7 @@ import {
   Clock,
   FileText,
   Image as ImageIcon,
+  Pencil,
   PenLine,
   Search,
   Share2,
@@ -14,9 +15,13 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useMemo, useState, type FormEvent } from 'react';
+import { isValidCoverImageUrl } from '../lib/coverImage';
+import { formatDisplayDate, getTodayIsoDate } from '../lib/dateFormat';
 import { shareContent } from '../lib/share';
 import type { DraftAttachment, MagazineArticle, MagazineCategory } from '../types/campus';
 import { AttachmentField } from './AttachmentField';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { CoverImageField } from './CoverImageField';
 
 interface MagazineViewProps {
   articles: MagazineArticle[];
@@ -41,6 +46,15 @@ interface MagazineViewProps {
     >,
     featured: boolean,
     attachment: DraftAttachment | null,
+  ) => Promise<void>;
+  onUpdateArticle: (
+    articleId: string,
+    article: Pick<
+      MagazineArticle,
+      'title' | 'subtitle' | 'category' | 'issue' | 'readTime' | 'body' | 'featured' | 'authorName' | 'displayDate' | 'imageUrl'
+    >,
+    attachment?: DraftAttachment | null,
+    removeAttachment?: boolean,
   ) => Promise<void>;
   onApproveArticle: (article: MagazineArticle, featured: boolean) => Promise<void>;
   onDismissArticle: (article: MagazineArticle, reviewNote: string) => Promise<void>;
@@ -89,6 +103,7 @@ export function MagazineView({
   currentUserName,
   isAdmin,
   onCreateArticle,
+  onUpdateArticle,
   onApproveArticle,
   onDismissArticle,
   onToggleFeature,
@@ -103,15 +118,21 @@ export function MagazineView({
   const [expandedPostIds, setExpandedPostIds] = useState<Record<string, boolean>>({});
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => readInitialBookmarks());
   const [showWriteForm, setShowWriteForm] = useState(false);
+  const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
 
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
+  const [authorNameInput, setAuthorNameInput] = useState('');
+  const [displayDate, setDisplayDate] = useState<string>(() => getTodayIsoDate());
+  const [imageUrl, setImageUrl] = useState('');
   const [newCategory, setNewCategory] = useState<MagazineCategory>('Science & Tech');
   const [issue, setIssue] = useState('Winter Issue · Vol. 12');
   const [readTime, setReadTime] = useState('3 min read');
   const [body, setBody] = useState('');
   const [featured, setFeatured] = useState(false);
   const [attachment, setAttachment] = useState<DraftAttachment | null>(null);
+  const [existingAttachmentName, setExistingAttachmentName] = useState('');
+  const [removeExistingAttachment, setRemoveExistingAttachment] = useState(false);
   const [formError, setFormError] = useState('');
   const [submitSuccess, setSubmitSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -120,6 +141,7 @@ export function MagazineView({
   const [dismissNote, setDismissNote] = useState('');
   const [moderatingId, setModeratingId] = useState<string | null>(null);
   const [sharedArticleId, setSharedArticleId] = useState<string | null>(null);
+  const [pendingDeleteArticle, setPendingDeleteArticle] = useState<MagazineArticle | null>(null);
 
   async function handleShareArticle(art: MagazineArticle) {
     const outcome = await shareContent({
@@ -207,11 +229,54 @@ export function MagazineView({
     setExpandedPostIds((prev) => ({ ...prev, [articleId]: !prev[articleId] }));
   }
 
+  function startEditArticle(art: MagazineArticle) {
+    setEditingArticleId(art.id);
+    setTitle(art.title);
+    setSubtitle(art.subtitle);
+    setAuthorNameInput(art.authorName);
+    setDisplayDate(art.displayDate || getTodayIsoDate());
+    setImageUrl(art.imageUrl || '');
+    setNewCategory(art.category);
+    setIssue(art.issue);
+    setReadTime(art.readTime);
+    setBody(art.body);
+    setFeatured(art.featured);
+    setAttachment(null);
+    setExistingAttachmentName(art.attachmentName || '');
+    setRemoveExistingAttachment(false);
+    setFormError('');
+    setSubmitSuccess('');
+    setShowWriteForm(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function resetComposer() {
+    setEditingArticleId(null);
+    setTitle('');
+    setSubtitle('');
+    setAuthorNameInput(currentUserName || '');
+    setDisplayDate(getTodayIsoDate());
+    setImageUrl('');
+    setNewCategory('Science & Tech');
+    setIssue('Winter Issue · Vol. 12');
+    setReadTime('3 min read');
+    setBody('');
+    setFeatured(false);
+    setAttachment(null);
+    setExistingAttachmentName('');
+    setRemoveExistingAttachment(false);
+    setFormError('');
+    setShowWriteForm(false);
+  }
+
   function openComposer() {
     if (!currentUid) {
       onSignIn();
       return;
     }
+    setEditingArticleId(null);
+    setAuthorNameInput(currentUserName || '');
+    setDisplayDate(getTodayIsoDate());
     setShowWriteForm(true);
   }
 
@@ -249,38 +314,63 @@ export function MagazineView({
       );
       return;
     }
+    const cleanImageUrl = imageUrl.trim();
+    if (cleanImageUrl && !isValidCoverImageUrl(cleanImageUrl)) {
+      setFormError('Cover image must be uploaded from your device or use a valid https:// or /assets/ link.');
+      return;
+    }
+    const cleanDate = /^\d{4}-\d{2}-\d{2}$/.test(displayDate) ? displayDate : getTodayIsoDate();
 
     setSubmitting(true);
     try {
-      await onCreateArticle(
-        {
-          title: title.trim().slice(0, 140),
-          subtitle: subtitle.trim().slice(0, 200),
-          category: newCategory,
-          issue: issue.trim().slice(0, 40) || 'Campus Feed',
-          readTime: readTime.trim().slice(0, 24) || '3 min read',
-          body: body.trim().slice(0, 4000),
-        },
-        isAdmin ? featured : false,
-        attachment,
-      );
-      setTitle('');
-      setSubtitle('');
-      setBody('');
-      setFeatured(false);
-      setAttachment(null);
-      setShowWriteForm(false);
-      if (!isAdmin) {
-        setSubmitSuccess(
-          'Your post was submitted for admin approval. It will appear in the public feed once approved.',
+      if (editingArticleId) {
+        await onUpdateArticle(
+          editingArticleId,
+          {
+            title: title.trim().slice(0, 140),
+            subtitle: subtitle.trim().slice(0, 200),
+            category: newCategory,
+            issue: issue.trim().slice(0, 40) || 'Campus Feed',
+            readTime: readTime.trim().slice(0, 24) || '3 min read',
+            body: body.trim().slice(0, 4000),
+            featured: isAdmin ? featured : false,
+            authorName: (authorNameInput.trim() || currentUserName || 'NSC Editorial').slice(0, 80),
+            displayDate: cleanDate,
+            imageUrl: cleanImageUrl,
+          },
+          attachment,
+          removeExistingAttachment,
         );
-        setFeedMode('mine');
+        resetComposer();
+        setSubmitSuccess('Magazine entry updated in Firebase.');
       } else {
-        setSubmitSuccess('Post published to the Campus Magazine Feed.');
-        setFeedMode('published');
+        await onCreateArticle(
+          {
+            title: title.trim().slice(0, 140),
+            subtitle: subtitle.trim().slice(0, 200),
+            category: newCategory,
+            issue: issue.trim().slice(0, 40) || 'Campus Feed',
+            readTime: readTime.trim().slice(0, 24) || '3 min read',
+            body: body.trim().slice(0, 4000),
+            displayDate: cleanDate,
+            imageUrl: cleanImageUrl,
+          },
+          isAdmin ? featured : false,
+          attachment,
+        );
+        resetComposer();
+        if (!isAdmin) {
+          setSubmitSuccess(
+            'Your post was submitted for admin approval. It will appear in the public feed once approved.',
+          );
+          setFeedMode('mine');
+        } else {
+          setSubmitSuccess('Post published to the Campus Magazine Feed.');
+          setFeedMode('published');
+        }
       }
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to submit post.');
+      setFormError(err instanceof Error ? err.message : 'Unable to save post.');
     } finally {
       setSubmitting(false);
     }
@@ -309,7 +399,7 @@ export function MagazineView({
 
         <button
           type="button"
-          onClick={() => (showWriteForm ? setShowWriteForm(false) : openComposer())}
+          onClick={() => (showWriteForm ? resetComposer() : openComposer())}
           className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-medium text-white bg-[#0f2942] hover:bg-[#173c5f] rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           {showWriteForm ? <X className="w-4 h-4" /> : <PenLine className="w-4 h-4" />}
@@ -387,18 +477,20 @@ export function MagazineView({
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-slate-900">
-                        {currentUserName || 'NSC Contributor'}
+                        {editingArticleId ? 'Edit Magazine Entry' : currentUserName || 'NSC Contributor'}
                       </p>
                       <p className="text-xs text-slate-500">
-                        {isAdmin
-                          ? 'Publishing directly to Campus Magazine Feed (Admin)'
-                          : 'Submitting for admin approval before publishing'}
+                        {editingArticleId
+                          ? 'Changes save directly to Firebase and update immediately for students'
+                          : isAdmin
+                            ? 'Publishing directly to Campus Magazine Feed (Admin)'
+                            : 'Submitting for admin approval before publishing'}
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setShowWriteForm(false)}
+                    onClick={resetComposer}
                     aria-label="Close composer"
                     className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg"
                   >
@@ -477,7 +569,35 @@ export function MagazineView({
                   />
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {isAdmin && (
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        Author / Column
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={80}
+                        value={authorNameInput}
+                        onChange={(e) => setAuthorNameInput(e.target.value)}
+                        placeholder="NSC Editorial"
+                        className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f2942] focus:bg-white"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                      Published Date
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={displayDate}
+                      onChange={(e) => setDisplayDate(e.target.value)}
+                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f2942] focus:bg-white"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs font-medium text-slate-600 mb-1">Issue</label>
                     <input
@@ -504,10 +624,38 @@ export function MagazineView({
                   </div>
                 </div>
 
+                <CoverImageField
+                  value={imageUrl}
+                  onChange={setImageUrl}
+                  label="Magazine Cover Image (Optional)"
+                />
+
+                {editingArticleId && existingAttachmentName && !removeExistingAttachment && !attachment && (
+                  <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                    <span className="truncate text-slate-700 font-medium">
+                      Current attachment: {existingAttachmentName}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setRemoveExistingAttachment(true)}
+                      className="text-red-700 hover:underline font-medium shrink-0"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                )}
+
                 <AttachmentField
                   value={attachment}
-                  onChange={setAttachment}
-                  label="Attach Photo or PDF (Optional)"
+                  onChange={(next) => {
+                    setAttachment(next);
+                    if (next) setRemoveExistingAttachment(false);
+                  }}
+                  label={
+                    editingArticleId
+                      ? 'Replace or Add Attachment Photo / PDF (Optional)'
+                      : 'Attach Photo or PDF (Optional)'
+                  }
                   helperText="Add a campus photo or PDF essay directly from your phone or computer."
                 />
 
@@ -526,7 +674,7 @@ export function MagazineView({
                 <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2.5 sm:gap-3 pt-2 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => setShowWriteForm(false)}
+                    onClick={resetComposer}
                     className="w-full sm:w-auto px-4 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-600 hover:text-slate-900 rounded-lg hover:bg-slate-50"
                   >
                     Cancel
@@ -537,12 +685,16 @@ export function MagazineView({
                     className="w-full sm:w-auto px-5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-sm font-medium text-white bg-[#0f2942] hover:bg-[#173c5f] disabled:opacity-50 rounded-lg"
                   >
                     {submitting
-                      ? isAdmin
-                        ? 'Publishing...'
-                        : 'Submitting...'
-                      : isAdmin
-                        ? 'Publish Post'
-                        : 'Submit for Approval'}
+                      ? editingArticleId
+                        ? 'Saving...'
+                        : isAdmin
+                          ? 'Publishing...'
+                          : 'Submitting...'
+                      : editingArticleId
+                        ? 'Save Changes'
+                        : isAdmin
+                          ? 'Publish Post'
+                          : 'Submit for Approval'}
                   </button>
                 </div>
               </form>
@@ -684,7 +836,7 @@ export function MagazineView({
                   effectiveFeedMode === 'dismissed' ||
                   effectiveFeedMode === 'mine';
                 const canModerate = Boolean(
-                  !art.isStarter && currentUid && (art.authorId === currentUid || isAdmin),
+                  currentUid && (art.authorId === currentUid || isAdmin),
                 );
                 const isExpanded = Boolean(expandedPostIds[art.id]);
                 const isBookmarked = bookmarkedIds.includes(art.id);
@@ -736,7 +888,7 @@ export function MagazineView({
                             )}
                             <span>{art.category}</span>
                             <span aria-hidden="true">·</span>
-                            <span>{art.createdAtLabel || art.issue}</span>
+                            <span>{formatDisplayDate(art.displayDate, art.createdAtLabel) || art.issue}</span>
                             <span aria-hidden="true">·</span>
                             <span>{art.readTime}</span>
                           </p>
@@ -745,11 +897,23 @@ export function MagazineView({
 
                       {canModerate && (
                         <div className="flex items-center gap-0.5 sm:gap-1 shrink-0 -mr-1.5">
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => startEditArticle(art)}
+                              aria-label={`Edit ${art.title}`}
+                              title="Edit magazine entry"
+                              className="p-2.5 sm:p-1.5 text-slate-400 hover:text-[#0f2942] rounded-lg transition-colors"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                          )}
                           {isAdmin && !isModerationItem && (
                             <button
                               type="button"
                               onClick={() => void onToggleFeature(art)}
                               aria-label={art.featured ? 'Unpin story' : 'Feature story'}
+                              title={art.featured ? 'Unfeature story' : 'Feature story'}
                               className={`p-2.5 sm:p-1.5 rounded-lg transition-colors ${
                                 art.featured
                                   ? 'text-[#0f2942] bg-slate-100'
@@ -761,8 +925,9 @@ export function MagazineView({
                           )}
                           <button
                             type="button"
-                            onClick={() => void onDeleteArticle(art)}
+                            onClick={() => setPendingDeleteArticle(art)}
                             aria-label={`Delete ${art.title}`}
+                            title="Delete magazine entry"
                             className="p-2.5 sm:p-1.5 text-slate-400 hover:text-red-700 rounded-lg transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
@@ -815,6 +980,7 @@ export function MagazineView({
                         <img
                           src={art.imageUrl}
                           alt={art.title}
+                          loading="lazy"
                           referrerPolicy="no-referrer"
                           className="w-full h-full object-cover hover:scale-[1.01] transition-transform duration-300"
                         />
@@ -1182,7 +1348,9 @@ export function MagazineView({
                 </p>
                 <p className="mt-3 text-xs font-medium text-slate-700">
                   By {readingArticle.authorName}
-                  {readingArticle.createdAtLabel ? ` · ${readingArticle.createdAtLabel}` : ''}
+                  {formatDisplayDate(readingArticle.displayDate, readingArticle.createdAtLabel)
+                    ? ` · ${formatDisplayDate(readingArticle.displayDate, readingArticle.createdAtLabel)}`
+                    : ''}
                 </p>
               </div>
 
@@ -1259,6 +1427,20 @@ export function MagazineView({
             </div>
           </div>
         </div>
+      )}
+
+      {pendingDeleteArticle && (
+        <ConfirmDeleteModal
+          itemType="Magazine Entry"
+          itemName={pendingDeleteArticle.title}
+          onConfirm={async () => {
+            const target = pendingDeleteArticle;
+            await onDeleteArticle(target);
+            if (readingArticle?.id === target.id) setReadingArticle(null);
+            if (editingArticleId === target.id) resetComposer();
+          }}
+          onCancel={() => setPendingDeleteArticle(null)}
+        />
       )}
     </div>
   );

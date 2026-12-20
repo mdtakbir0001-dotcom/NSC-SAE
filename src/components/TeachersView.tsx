@@ -270,25 +270,25 @@ export function TeachersView({
           No faculty members match your search.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           {filteredTeachers.map((teacher) => (
             <article
               key={teacher.id}
-              className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 flex flex-col justify-between"
+              className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-w-0"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3.5 min-w-0">
-                    <div className="w-12 h-12 rounded-xl bg-[#0f2942] text-white font-display font-semibold text-base flex items-center justify-center shrink-0">
+                    <div className="w-12 h-12 rounded-xl bg-[#0f1e36] text-white font-display font-semibold text-base flex items-center justify-center shrink-0">
                       {getInitials(teacher.name)}
                     </div>
                     <div className="min-w-0">
                       <p className="text-xs text-slate-500 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                         <span>{teacher.department}</span>
                         <span aria-hidden="true">·</span>
-                        <span>{teacher.designation}</span>
+                        <span className="break-words">{teacher.designation}</span>
                       </p>
-                      <h2 className="mt-0.5 font-display text-lg font-semibold text-slate-900 leading-snug">
+                      <h2 className="mt-0.5 font-display text-lg font-semibold text-slate-900 leading-snug break-words">
                         {teacher.name}
                       </h2>
                     </div>
@@ -299,7 +299,7 @@ export function TeachersView({
                       type="button"
                       onClick={() => void onDeleteTeacher(teacher.id)}
                       aria-label={`Remove ${teacher.name}`}
-                      className="p-1.5 text-slate-400 hover:text-red-700 rounded transition-colors shrink-0"
+                      className="p-2.5 sm:p-1.5 text-slate-400 hover:text-red-700 rounded transition-colors shrink-0"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

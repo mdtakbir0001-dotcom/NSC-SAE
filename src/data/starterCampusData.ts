@@ -1,17 +1,11 @@
 import type {
-  CampusNotice,
-  MagazineArticle,
   PrincipalProfile,
   RoutineSlot,
-  SemesterResult,
   TeacherProfile,
 } from '../types/campus';
 
 export const COLLEGE_LOGO_IMAGE = '/assets/aistudio/1000159258__1__14d98409.jpg';
 export const HERO_CAMPUS_IMAGE = '/assets/aistudio/1000159259_08683386.jpg';
-export const TECH_SYMPOSIUM_IMAGE = '/src/assets/images/event_tech_symposium_1797320929986.jpg';
-export const CULTURAL_FEST_IMAGE = '/src/assets/images/event_cultural_fest_1797320931093.jpg';
-export const LIBRARY_STUDY_IMAGE = '/src/assets/images/campus_library_study_1797320930997.jpg';
 
 export const STARTER_PRINCIPAL: PrincipalProfile = {
   authorId: 'nsc-admin',
@@ -24,81 +18,6 @@ export const STARTER_PRINCIPAL: PrincipalProfile = {
   visibility: 'campus',
   isStarter: true,
 };
-
-export const STARTER_RESULTS: SemesterResult[] = [
-  {
-    id: 'starter-res-s1-101',
-    authorId: 'nsc-admin',
-    rollNumber: 'NSC-2026-101',
-    studentName: 'Mehedi Hasan',
-    department: 'Science Division',
-    semester: 'Semester 1',
-    gpa: 4.88,
-    status: 'Passed',
-    subjects: [
-      { code: 'PHY 101', title: 'Mechanics, Waves & Optics', marks: 86, grade: 'A+', gp: 5.0 },
-      { code: 'MAT 105', title: 'Differential Calculus & Vectors', marks: 82, grade: 'A+', gp: 5.0 },
-      { code: 'CHE 104', title: 'Organic & Analytical Chemistry', marks: 78, grade: 'A', gp: 4.5 },
-      { code: 'ICT 202', title: 'Programming & Digital Logic', marks: 91, grade: 'A+', gp: 5.0 },
-    ],
-    visibility: 'campus',
-    isStarter: true,
-  },
-  {
-    id: 'starter-res-s2-101',
-    authorId: 'nsc-admin',
-    rollNumber: 'NSC-2026-101',
-    studentName: 'Mehedi Hasan',
-    department: 'Science Division',
-    semester: 'Semester 2',
-    gpa: 4.94,
-    status: 'Passed',
-    subjects: [
-      { code: 'PHY 102', title: 'Electricity & Magnetism', marks: 88, grade: 'A+', gp: 5.0 },
-      { code: 'MAT 106', title: 'Integral Calculus & Matrices', marks: 85, grade: 'A+', gp: 5.0 },
-      { code: 'BIO 103', title: 'Cell Biology & Genetics', marks: 79, grade: 'A', gp: 4.75 },
-      { code: 'ENG 102', title: 'Academic English & Composition', marks: 84, grade: 'A+', gp: 5.0 },
-    ],
-    visibility: 'campus',
-    isStarter: true,
-  },
-  {
-    id: 'starter-res-s3-102',
-    authorId: 'nsc-admin',
-    rollNumber: 'NSC-2025-204',
-    studentName: 'Sadia Afrin',
-    department: 'Science Division',
-    semester: 'Semester 3',
-    gpa: 4.75,
-    status: 'Passed',
-    subjects: [
-      { code: 'PHY 201', title: 'Thermodynamics & Statistical Physics', marks: 81, grade: 'A+', gp: 5.0 },
-      { code: 'CHE 202', title: 'Physical Chemistry & Kinetics', marks: 76, grade: 'A', gp: 4.5 },
-      { code: 'MAT 203', title: 'Ordinary Differential Equations', marks: 80, grade: 'A+', gp: 5.0 },
-      { code: 'ICT 205', title: 'Database Management Systems', marks: 77, grade: 'A', gp: 4.5 },
-    ],
-    visibility: 'campus',
-    isStarter: true,
-  },
-  {
-    id: 'starter-res-s4-103',
-    authorId: 'nsc-admin',
-    rollNumber: 'NSC-2024-312',
-    studentName: 'Tariqul Islam',
-    department: 'Science Division',
-    semester: 'Semester 4',
-    gpa: 4.63,
-    status: 'Passed',
-    subjects: [
-      { code: 'PHY 204', title: 'Modern Physics & Quantum Intro', marks: 78, grade: 'A', gp: 4.5 },
-      { code: 'MAT 206', title: 'Linear Algebra & Optimization', marks: 83, grade: 'A+', gp: 5.0 },
-      { code: 'BIO 204', title: 'Plant Physiology & Ecology', marks: 74, grade: 'A', gp: 4.25 },
-      { code: 'ICT 208', title: 'Structured C & Web Fundamentals', marks: 81, grade: 'A+', gp: 5.0 },
-    ],
-    visibility: 'campus',
-    isStarter: true,
-  },
-];
 
 export const STARTER_TEACHERS: TeacherProfile[] = [
   {
@@ -258,105 +177,6 @@ export const STARTER_ROUTINE: RoutineSlot[] = [
     dayOfWeek: 'Thu',
     startTime: '11:00',
     endTime: '13:00',
-    isStarter: true,
-  },
-];
-
-export const STARTER_NOTICES: CampusNotice[] = [
-  {
-    id: 'starter-not-1',
-    authorId: 'principal-office',
-    authorName: 'Office of the Principal, NSC',
-    title: 'Final Term & Pre-Test Examination Routine Published',
-    category: 'Examinations',
-    body: 'The examination routine and room seating plan for Narsingdi Science College are now finalized. Students must bring their college ID card and admit slip 20 minutes before the start of each exam.',
-    pinned: true,
-    visibility: 'campus',
-    createdAtLabel: 'Dec 14, 2026',
-    isStarter: true,
-  },
-  {
-    id: 'starter-not-2',
-    authorId: 'academic-section',
-    authorName: 'Academic Coordination Desk',
-    title: 'Practical Lab Notebook Verification Schedule',
-    category: 'Academics',
-    body: 'Physics, Chemistry, Biology, and ICT practical notebooks must be signed by the respective department lecturers before December 24 in Science Building Labs 1–3.',
-    pinned: false,
-    visibility: 'campus',
-    createdAtLabel: 'Dec 13, 2026',
-    isStarter: true,
-  },
-  {
-    id: 'starter-not-3',
-    authorId: 'nsc-admin',
-    authorName: 'College Administration',
-    title: 'Updated College Library & Bus Service Timings',
-    category: 'Administration',
-    body: 'The Central Reading Hall will remain open until 17:30 during exam preparation week. Morning college transport departs from Narsingdi town points at 08:00.',
-    pinned: false,
-    visibility: 'campus',
-    createdAtLabel: 'Dec 11, 2026',
-    isStarter: true,
-  },
-  {
-    id: 'starter-not-4',
-    authorId: 'nsc-magazine-board',
-    authorName: 'NSC Editorial & Science Club',
-    title: 'Call for Articles: Annual Narsingdi Science College Magazine',
-    category: 'Clubs',
-    body: 'Students are invited to submit science essays, campus stories, and poems directly in the Magazine section before December 30 for inclusion in the Winter Print Issue.',
-    pinned: false,
-    visibility: 'campus',
-    createdAtLabel: 'Dec 10, 2026',
-    isStarter: true,
-  },
-];
-
-export const STARTER_MAGAZINE: MagazineArticle[] = [
-  {
-    id: 'starter-mag-1',
-    authorId: 'nsc-science-club',
-    authorName: 'Rafiqul Islam · Science Club',
-    title: 'Inside Our Student Innovation Lab: Building Low-Cost Weather Sensors',
-    subtitle: 'How a group of Narsingdi Science College students calibrated microcontroller weather stations for campus rooftops.',
-    category: 'Science & Tech',
-    issue: 'Winter Issue · Vol. 12',
-    readTime: '4 min read',
-    featured: true,
-    visibility: 'campus',
-    imageUrl: TECH_SYMPOSIUM_IMAGE,
-    body: `Every Tuesday afternoon after regular lectures end, the second-floor electronics bench inside the Narsingdi Science College Innovation Lab hums with soldering irons, oscilloscopes, and lively debate.\n\nThis semester, a five-student team set out to design an affordable microclimate logger capable of measuring ambient temperature, humidity, and barometric shifts across the campus courtyard. Using off-the-shelf sensors and careful breadboard calibration, the group compared their live readings against regional meteorological logs.\n\nThe project began as a curiosity during an ICT practical session and quickly evolved into an interdisciplinary collaboration between Physics and Chemistry students. By documenting every schematic openly for junior batches, the team hopes next year's science fair will feature an entire network of student-built environmental monitors.`,
-    isStarter: true,
-  },
-  {
-    id: 'starter-mag-2',
-    authorId: 'nsc-cultural-board',
-    authorName: 'Tasnim Tabassum · Literary Society',
-    title: 'Lanterns in the Courtyard: Reflections from Our Winter Cultural Evening',
-    subtitle: 'Poetry, acoustic strings, and parliamentary debates brought every batch together under the twilight sky.',
-    category: 'Campus Life',
-    issue: 'Winter Issue · Vol. 12',
-    readTime: '3 min read',
-    featured: false,
-    visibility: 'campus',
-    imageUrl: CULTURAL_FEST_IMAGE,
-    body: `By five in the evening, the stone steps of the Narsingdi Science College courtyard had transformed into an open-air amphitheater. Strings of warm amber bulbs stretched between the academic blocks as students settled in with notebooks and hot tea.\n\nThe evening opened with the finals of the Inter-Batch Parliamentary Debate, followed by original Bangla and English poetry recitations and an acoustic set from the college music collective. For many first-year students, it was their first time sharing the stage in front of the entire college.\n\nEvents like these remind us that scientific inquiry thrives alongside art, literature, and community.`,
-    isStarter: true,
-  },
-  {
-    id: 'starter-mag-3',
-    authorId: 'nsc-library-desk',
-    authorName: 'Dr. Kamrul Hasan · Faculty Column',
-    title: 'The Art of Deep Reading in an Age of Instant Summaries',
-    subtitle: 'Why spending an uninterrupted hour in the Central Reading Hall still transforms how we master mathematics and science.',
-    category: 'Opinion',
-    issue: 'Winter Issue · Vol. 12',
-    readTime: '5 min read',
-    featured: false,
-    visibility: 'campus',
-    imageUrl: LIBRARY_STUDY_IMAGE,
-    body: `Walk into the Central Reading Hall at nine in the morning and you will notice something rare: unhurried focus. Long oak tables, open problem notebooks, and the quiet turning of textbook pages create an atmosphere that no phone screen can replicate.\n\nIn mathematics and physics especially, true understanding rarely comes from skimming solved answers. It emerges when you sit with a difficult proof for twenty minutes, test edge cases on scratch paper, and discover why a theorem holds.\n\nAs final examinations approach, consider setting aside one device-free hour each day in the library. Your future self—and your curiosity—will thank you.`,
     isStarter: true,
   },
 ];

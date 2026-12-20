@@ -97,7 +97,7 @@ export function AttachmentViewerModal({
             <p className="text-sm text-slate-500">Attachment not available.</p>
           ) : attachment.kind === 'image' ? (
             <img
-              src={attachment.dataUrl}
+              src={blobUrl}
               alt={attachment.fileName}
               className="max-w-full max-h-[72vh] object-contain rounded-lg border border-slate-200 bg-white"
             />

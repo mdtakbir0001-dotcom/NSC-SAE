@@ -2,6 +2,7 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   limit,
@@ -14,11 +15,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AdminPanelModal } from './components/AdminPanelModal';
 import { AttachmentViewerModal } from './components/AttachmentViewerModal';
 import { ClassRoutineView } from './components/ClassRoutineView';
 import { DeveloperCat } from './components/DeveloperCat';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { HomeView } from './components/HomeView';
 import { MagazineView } from './components/MagazineView';
+import { MoreView } from './components/MoreView';
 import { NoticeBoardView } from './components/NoticeBoardView';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PrincipalEditModal } from './components/PrincipalEditModal';
@@ -28,13 +32,16 @@ import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { TeachersView } from './components/TeachersView';
 import { TopNav } from './components/TopNav';
 import {
-  STARTER_MAGAZINE,
-  STARTER_NOTICES,
+  INITIAL_MAGAZINE_RECORDS,
+  INITIAL_NOTICE_RECORDS,
+  INITIAL_RESULT_RECORDS,
+} from './data/initialSeedData';
+import {
   STARTER_PRINCIPAL,
-  STARTER_RESULTS,
   STARTER_ROUTINE,
   STARTER_TEACHERS,
 } from './data/starterCampusData';
+import { formatDisplayDate, getTodayIsoDate } from './lib/dateFormat';
 import { OperationType, auth, db, googleProvider, handleFirestoreError } from './lib/firebase';
 import {
   FIELD_LIMITS,
@@ -44,6 +51,7 @@ import {
   type CampusTab,
   type DraftAttachment,
   type MagazineArticle,
+  type OfficialRoutineDoc,
   type PrincipalProfile,
   type ResultSheet,
   type RoutineSlot,
@@ -64,7 +72,7 @@ function generateSafeId(prefix: string): string {
 }
 
 function CampusPortal() {
-  const [activeTab, setActiveTab] = useState<CampusTab>('routine');
+  const [activeTab, setActiveTab] = useState<CampusTab>('home');
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
@@ -87,7 +95,10 @@ function CampusPortal() {
   const [liveResults, setLiveResults] = useState<SemesterResult[]>([]);
   const [liveResultSheets, setLiveResultSheets] = useState<ResultSheet[]>([]);
   const [livePrincipal, setLivePrincipal] = useState<PrincipalProfile | null>(null);
+  const [liveOfficialRoutine, setLiveOfficialRoutine] = useState<OfficialRoutineDoc | null>(null);
   const [showPrincipalModal, setShowPrincipalModal] = useState(false);
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const migrationAttemptedRef = useRef(false);
 
   // Attachment viewer modal + client cache (fetches file bytes on demand only!)
   const attachmentCacheRef = useRef<Map<string, CampusAttachment>>(new Map());
@@ -197,7 +208,7 @@ function CampusPortal() {
       (snapshot) => {
         const rows: CampusNotice[] = snapshot.docs.map((d) => {
           const data = d.data() as Omit<CampusNotice, 'id'> & { createdAt?: { toDate?: () => Date } };
-          const dateLabel = data.createdAt?.toDate
+          const serverLabel = data.createdAt?.toDate
             ? data.createdAt.toDate().toLocaleDateString('en-US', {
                 month: 'short',
                 day: 'numeric',
@@ -207,7 +218,7 @@ function CampusPortal() {
           return {
             ...data,
             id: d.id,
-            createdAtLabel: dateLabel,
+            createdAtLabel: formatDisplayDate(data.displayDate, serverLabel),
           };
         });
         setLiveNotices(rows);
@@ -229,7 +240,7 @@ function CampusPortal() {
           const data = d.data() as Omit<MagazineArticle, 'id'> & {
             createdAt?: { toDate?: () => Date };
           };
-          const dateLabel = data.createdAt?.toDate
+          const serverLabel = data.createdAt?.toDate
             ? data.createdAt.toDate().toLocaleDateString('en-US', {
                 month: 'short',
                 day: 'numeric',
@@ -239,7 +250,7 @@ function CampusPortal() {
           return {
             ...data,
             id: d.id,
-            createdAtLabel: dateLabel,
+            createdAtLabel: formatDisplayDate(data.displayDate, serverLabel),
           };
         });
         setLiveMagazine(rows);
@@ -332,6 +343,34 @@ function CampusPortal() {
       },
     );
 
+    const officialRoutineRef = doc(db, 'collegeInfo', 'officialRoutine');
+    const unsubOfficialRoutine = onSnapshot(
+      officialRoutineRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data() as Omit<OfficialRoutineDoc, 'updatedAtLabel'> & {
+            updatedAt?: { toDate?: () => Date };
+          };
+          const updatedAtLabel = data.updatedAt?.toDate
+            ? data.updatedAt.toDate().toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+              })
+            : undefined;
+          setLiveOfficialRoutine({
+            ...data,
+            updatedAtLabel,
+          });
+        } else {
+          setLiveOfficialRoutine(null);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, 'collegeInfo/officialRoutine');
+      },
+    );
+
     return () => {
       unsubRoutines();
       unsubNotices();
@@ -340,6 +379,7 @@ function CampusPortal() {
       unsubResults();
       unsubResultSheets();
       unsubPrincipal();
+      unsubOfficialRoutine();
     };
   }, []);
 
@@ -424,13 +464,115 @@ function CampusPortal() {
     return unsubMine;
   }, [authReady, user, isAdmin]);
 
+  // One-time migration: move initial Notice, Result & Magazine records into Firestore
+  // guarded by collegeInfo/seedStatus so deleted items never reappear.
+  useEffect(() => {
+    if (!authReady || !user || !isAdmin || migrationAttemptedRef.current) return;
+    migrationAttemptedRef.current = true;
+    const adminUid = user.uid;
+
+    async function migrateInitialRecordsOnce() {
+      try {
+        const sentinelRef = doc(db, 'collegeInfo', 'seedStatus');
+        const sentinelSnap = await getDoc(sentinelRef);
+        if (sentinelSnap.exists()) return;
+
+        const batch = writeBatch(db);
+        const existingChecks = await Promise.all([
+          ...INITIAL_NOTICE_RECORDS.map((n) => getDoc(doc(db, 'notices', n.id)).catch(() => null)),
+          ...INITIAL_RESULT_RECORDS.map((r) => getDoc(doc(db, 'results', r.id)).catch(() => null)),
+          ...INITIAL_MAGAZINE_RECORDS.map((m) => getDoc(doc(db, 'magazine', m.id)).catch(() => null)),
+        ]);
+
+        let cursor = 0;
+        INITIAL_NOTICE_RECORDS.forEach((n) => {
+          const snap = existingChecks[cursor++];
+          if (!snap?.exists()) {
+            batch.set(doc(db, 'notices', n.id), {
+              authorId: adminUid,
+              authorName: n.authorName,
+              title: n.title,
+              category: n.category,
+              body: n.body,
+              pinned: n.pinned,
+              displayDate: n.displayDate,
+              visibility: 'campus',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+
+        INITIAL_RESULT_RECORDS.forEach((r) => {
+          const snap = existingChecks[cursor++];
+          if (!snap?.exists()) {
+            batch.set(doc(db, 'results', r.id), {
+              authorId: adminUid,
+              rollNumber: r.rollNumber,
+              studentName: r.studentName,
+              department: r.department,
+              semester: r.semester,
+              gpa: r.gpa,
+              status: r.status,
+              subjects: r.subjects,
+              visibility: 'campus',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+
+        INITIAL_MAGAZINE_RECORDS.forEach((m) => {
+          const snap = existingChecks[cursor++];
+          if (!snap?.exists()) {
+            batch.set(doc(db, 'magazine', m.id), {
+              authorId: adminUid,
+              authorName: m.authorName,
+              title: m.title,
+              subtitle: m.subtitle,
+              category: m.category,
+              issue: m.issue,
+              readTime: m.readTime,
+              body: m.body,
+              featured: m.featured,
+              status: 'approved',
+              visibility: 'campus',
+              displayDate: m.displayDate,
+              imageUrl: m.imageUrl,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+
+        batch.set(sentinelRef, {
+          seededBy: adminUid,
+          noticesSeeded: true,
+          resultsSeeded: true,
+          magazineSeeded: true,
+          visibility: 'campus',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        await batch.commit();
+        setAuthNotice('Initial Notices, Results, and Magazine entries are now stored in Firebase. You can edit or delete them anytime from the Admin Panel.');
+      } catch (error) {
+        console.error('One-time initial data migration failed', error);
+      }
+    }
+
+    void migrateInitialRecordsOnce();
+  }, [authReady, user, isAdmin]);
+
   const isSignedIn = Boolean(user);
   const routine = liveRoutine.length > 0 ? liveRoutine : STARTER_ROUTINE;
   const principal = livePrincipal ?? STARTER_PRINCIPAL;
-  const notices = useMemo(() => [...liveNotices, ...STARTER_NOTICES], [liveNotices]);
-  const articles = useMemo(() => [...liveMagazine, ...STARTER_MAGAZINE], [liveMagazine]);
+  // Notices, Results, and Magazine are loaded strictly from live Firestore (no hardcoded demo arrays).
+  const notices = liveNotices;
+  const articles = liveMagazine;
+  const results = liveResults;
   const teachers = useMemo(() => [...liveTeachers, ...STARTER_TEACHERS], [liveTeachers]);
-  const results = useMemo(() => [...liveResults, ...STARTER_RESULTS], [liveResults]);
 
   async function handleSignIn() {
     setAuthNotice('');
@@ -535,12 +677,13 @@ function CampusPortal() {
     input: Omit<RoutineSlot, 'id' | 'ownerId' | 'visibility'>,
   ) {
     if (!user || !isAdmin) return;
+    const existing = liveRoutine.find((r) => r.id === slotId);
     try {
       await updateDoc(doc(db, 'routines', slotId), {
         code: clampText(input.code, FIELD_LIMITS.courseCode.max),
         title: clampText(input.title, FIELD_LIMITS.courseTitle.max),
         instructor: clampText(input.instructor, FIELD_LIMITS.instructor.max),
-        room: clampText(input.room, FIELD_LIMITS.room.max),
+        room: clampText(input.room || existing?.room || 'NSC', FIELD_LIMITS.room.max),
         dayOfWeek: input.dayOfWeek,
         startTime: input.startTime,
         endTime: input.endTime,
@@ -557,6 +700,95 @@ function CampusPortal() {
       await deleteDoc(doc(db, 'routines', slotId));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `routines/${slotId}`);
+    }
+  }
+
+  async function handleFetchAttachment(attachmentId: string): Promise<CampusAttachment | null> {
+    const cached = attachmentCacheRef.current.get(attachmentId);
+    if (cached) return cached;
+    const snap = await getDoc(doc(db, 'attachments', attachmentId));
+    if (!snap.exists()) return null;
+    const loaded: CampusAttachment = {
+      ...(snap.data() as Omit<CampusAttachment, 'id'>),
+      id: snap.id,
+    };
+    attachmentCacheRef.current.set(attachmentId, loaded);
+    return loaded;
+  }
+
+  async function handleSaveOfficialRoutine(title: string, attachment: DraftAttachment) {
+    if (!user || !isAdmin) return;
+    const oldAttachmentId = liveOfficialRoutine?.attachmentId;
+    const newAttachmentId = generateSafeId('att');
+    const safeFileName = clampText(attachment.fileName, FIELD_LIMITS.attachmentName.max);
+    const cleanTitle = clampText(title, FIELD_LIMITS.sheetTitle.max);
+    const officialRef = doc(db, 'collegeInfo', 'officialRoutine');
+
+    try {
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'attachments', newAttachmentId), {
+        authorId: user.uid,
+        fileName: safeFileName,
+        mimeType: attachment.mimeType,
+        kind: attachment.kind,
+        sizeBytes: Math.min(FIELD_LIMITS.attachmentMaxBytes, Math.max(1, attachment.sizeBytes)),
+        dataUrl: attachment.dataUrl,
+        visibility: 'campus',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      if (liveOfficialRoutine) {
+        batch.update(officialRef, {
+          title: cleanTitle,
+          attachmentId: newAttachmentId,
+          attachmentName: safeFileName,
+          attachmentKind: attachment.kind,
+          mimeType: attachment.mimeType,
+          sizeBytes: Math.min(FIELD_LIMITS.attachmentMaxBytes, Math.max(1, attachment.sizeBytes)),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        batch.set(officialRef, {
+          authorId: user.uid,
+          title: cleanTitle,
+          attachmentId: newAttachmentId,
+          attachmentName: safeFileName,
+          attachmentKind: attachment.kind,
+          mimeType: attachment.mimeType,
+          sizeBytes: Math.min(FIELD_LIMITS.attachmentMaxBytes, Math.max(1, attachment.sizeBytes)),
+          visibility: 'campus',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+
+      if (oldAttachmentId && oldAttachmentId !== newAttachmentId) {
+        attachmentCacheRef.current.delete(oldAttachmentId);
+        await deleteDoc(doc(db, 'attachments', oldAttachmentId)).catch(() => null);
+      }
+    } catch (error) {
+      handleFirestoreError(
+        error,
+        liveOfficialRoutine ? OperationType.UPDATE : OperationType.CREATE,
+        'collegeInfo/officialRoutine',
+      );
+    }
+  }
+
+  async function handleDeleteOfficialRoutine() {
+    if (!user || !isAdmin || !liveOfficialRoutine) return;
+    const oldAttachmentId = liveOfficialRoutine.attachmentId;
+    try {
+      await deleteDoc(doc(db, 'collegeInfo', 'officialRoutine'));
+      if (oldAttachmentId) {
+        attachmentCacheRef.current.delete(oldAttachmentId);
+        await deleteDoc(doc(db, 'attachments', oldAttachmentId)).catch(() => null);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, 'collegeInfo/officialRoutine');
     }
   }
 
@@ -643,6 +875,11 @@ function CampusPortal() {
         };
       }
 
+      const cleanDate =
+        input.displayDate && FIELD_LIMITS.datePattern.test(input.displayDate)
+          ? input.displayDate
+          : getTodayIsoDate();
+
       batch.set(doc(db, 'notices', id), {
         authorId: user.uid,
         authorName,
@@ -650,6 +887,7 @@ function CampusPortal() {
         category: input.category,
         body: clampText(input.body, FIELD_LIMITS.noticeBody.max),
         pinned: isAdmin ? Boolean(pinned) : false,
+        displayDate: cleanDate,
         visibility: 'campus',
         ...attachmentMeta,
         createdAt: serverTimestamp(),
@@ -663,7 +901,7 @@ function CampusPortal() {
   }
 
   async function handleTogglePinNotice(notice: CampusNotice) {
-    if (!user || !isAdmin || notice.isStarter) return;
+    if (!user || !isAdmin) return;
     try {
       await updateDoc(doc(db, 'notices', notice.id), {
         pinned: !notice.pinned,
@@ -676,17 +914,55 @@ function CampusPortal() {
 
   async function handleUpdateNotice(
     noticeId: string,
-    input: Pick<CampusNotice, 'title' | 'category' | 'body' | 'pinned'>,
+    input: Pick<CampusNotice, 'title' | 'category' | 'body' | 'pinned' | 'displayDate'>,
+    attachment?: DraftAttachment | null,
+    removeAttachment?: boolean,
   ) {
     if (!user || !isAdmin) return;
+    const existing = liveNotices.find((n) => n.id === noticeId);
+    const oldAttachmentId = existing?.attachmentId;
     try {
-      await updateDoc(doc(db, 'notices', noticeId), {
+      const batch = writeBatch(db);
+      const updatePayload: Record<string, unknown> = {
         title: clampText(input.title, FIELD_LIMITS.noticeTitle.max),
         category: input.category,
         body: clampText(input.body, FIELD_LIMITS.noticeBody.max),
         pinned: Boolean(input.pinned),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (input.displayDate && FIELD_LIMITS.datePattern.test(input.displayDate)) {
+        updatePayload.displayDate = input.displayDate;
+      }
+
+      if (attachment) {
+        const attachmentId = generateSafeId('att');
+        batch.set(doc(db, 'attachments', attachmentId), {
+          authorId: user.uid,
+          fileName: clampText(attachment.fileName, FIELD_LIMITS.attachmentName.max),
+          mimeType: attachment.mimeType,
+          kind: attachment.kind,
+          sizeBytes: Math.min(FIELD_LIMITS.attachmentMaxBytes, Math.max(1, attachment.sizeBytes)),
+          dataUrl: attachment.dataUrl,
+          visibility: 'campus',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        updatePayload.attachmentId = attachmentId;
+        updatePayload.attachmentName = clampText(attachment.fileName, FIELD_LIMITS.attachmentName.max);
+        updatePayload.attachmentKind = attachment.kind;
+      } else if (removeAttachment && oldAttachmentId) {
+        updatePayload.attachmentId = deleteField();
+        updatePayload.attachmentName = deleteField();
+        updatePayload.attachmentKind = deleteField();
+      }
+
+      batch.update(doc(db, 'notices', noticeId), updatePayload);
+      await batch.commit();
+
+      if ((attachment || removeAttachment) && oldAttachmentId) {
+        attachmentCacheRef.current.delete(oldAttachmentId);
+        await deleteDoc(doc(db, 'attachments', oldAttachmentId)).catch(() => null);
+      }
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, `notices/${noticeId}`);
     }
@@ -754,7 +1030,11 @@ function CampusPortal() {
         };
       }
 
-      batch.set(doc(db, 'magazine', id), {
+      const cleanDate =
+        input.displayDate && FIELD_LIMITS.datePattern.test(input.displayDate)
+          ? input.displayDate
+          : getTodayIsoDate();
+      const articlePayload: Record<string, unknown> = {
         authorId: user.uid,
         authorName,
         title: clampText(input.title, FIELD_LIMITS.articleTitle.max),
@@ -766,10 +1046,16 @@ function CampusPortal() {
         featured: isAdmin ? Boolean(featured) : false,
         status: targetStatus,
         visibility: targetVisibility,
+        displayDate: cleanDate,
         ...attachmentMeta,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (input.imageUrl) {
+        articlePayload.imageUrl = input.imageUrl.trim().slice(0, FIELD_LIMITS.magazineImageUrl.max);
+      }
+
+      batch.set(doc(db, 'magazine', id), articlePayload);
 
       await batch.commit();
     } catch (error) {
@@ -777,8 +1063,83 @@ function CampusPortal() {
     }
   }
 
+  async function handleUpdateArticle(
+    articleId: string,
+    input: Pick<
+      MagazineArticle,
+      | 'title'
+      | 'subtitle'
+      | 'category'
+      | 'issue'
+      | 'readTime'
+      | 'body'
+      | 'featured'
+      | 'authorName'
+      | 'displayDate'
+      | 'imageUrl'
+    >,
+    attachment?: DraftAttachment | null,
+    removeAttachment?: boolean,
+  ) {
+    if (!user || !isAdmin) return;
+    const existing =
+      liveMagazine.find((a) => a.id === articleId) ||
+      reviewQueueArticles.find((a) => a.id === articleId);
+    const oldAttachmentId = existing?.attachmentId;
+    try {
+      const batch = writeBatch(db);
+      const updatePayload: Record<string, unknown> = {
+        authorName: clampText(input.authorName || existing?.authorName || 'NSC Editorial', FIELD_LIMITS.displayName.max),
+        title: clampText(input.title, FIELD_LIMITS.articleTitle.max),
+        subtitle: clampText(input.subtitle, FIELD_LIMITS.articleSubtitle.max),
+        category: input.category,
+        issue: clampText(input.issue, FIELD_LIMITS.articleIssue.max),
+        readTime: clampText(input.readTime, FIELD_LIMITS.articleReadTime.max),
+        body: clampText(input.body, FIELD_LIMITS.articleBody.max),
+        featured: Boolean(input.featured),
+        imageUrl: (input.imageUrl || '').trim().slice(0, FIELD_LIMITS.magazineImageUrl.max),
+        updatedAt: serverTimestamp(),
+      };
+      if (input.displayDate && FIELD_LIMITS.datePattern.test(input.displayDate)) {
+        updatePayload.displayDate = input.displayDate;
+      }
+
+      if (attachment) {
+        const attachmentId = generateSafeId('att');
+        batch.set(doc(db, 'attachments', attachmentId), {
+          authorId: user.uid,
+          fileName: clampText(attachment.fileName, FIELD_LIMITS.attachmentName.max),
+          mimeType: attachment.mimeType,
+          kind: attachment.kind,
+          sizeBytes: Math.min(FIELD_LIMITS.attachmentMaxBytes, Math.max(1, attachment.sizeBytes)),
+          dataUrl: attachment.dataUrl,
+          visibility: existing?.visibility || 'campus',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        updatePayload.attachmentId = attachmentId;
+        updatePayload.attachmentName = clampText(attachment.fileName, FIELD_LIMITS.attachmentName.max);
+        updatePayload.attachmentKind = attachment.kind;
+      } else if (removeAttachment && oldAttachmentId) {
+        updatePayload.attachmentId = deleteField();
+        updatePayload.attachmentName = deleteField();
+        updatePayload.attachmentKind = deleteField();
+      }
+
+      batch.update(doc(db, 'magazine', articleId), updatePayload);
+      await batch.commit();
+
+      if ((attachment || removeAttachment) && oldAttachmentId) {
+        attachmentCacheRef.current.delete(oldAttachmentId);
+        await deleteDoc(doc(db, 'attachments', oldAttachmentId)).catch(() => null);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `magazine/${articleId}`);
+    }
+  }
+
   async function handleApproveArticle(article: MagazineArticle, featured: boolean) {
-    if (!user || !isAdmin || article.isStarter) return;
+    if (!user || !isAdmin) return;
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'magazine', article.id), {
@@ -801,7 +1162,7 @@ function CampusPortal() {
   }
 
   async function handleDismissArticle(article: MagazineArticle, reviewNote: string) {
-    if (!user || !isAdmin || article.isStarter) return;
+    if (!user || !isAdmin) return;
     try {
       const batch = writeBatch(db);
       batch.update(doc(db, 'magazine', article.id), {
@@ -824,7 +1185,7 @@ function CampusPortal() {
   }
 
   async function handleToggleFeatureArticle(article: MagazineArticle) {
-    if (!user || !isAdmin || article.isStarter) return;
+    if (!user || !isAdmin) return;
     try {
       await updateDoc(doc(db, 'magazine', article.id), {
         featured: !article.featured,
@@ -937,6 +1298,71 @@ function CampusPortal() {
       await batch.commit();
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `results/${id}`);
+    }
+  }
+
+  async function handleUpdateResult(
+    resultId: string,
+    input: Omit<
+      SemesterResult,
+      'id' | 'authorId' | 'visibility' | 'attachmentId' | 'attachmentName' | 'attachmentKind'
+    >,
+    attachment?: DraftAttachment | null,
+    removeAttachment?: boolean,
+  ) {
+    if (!user || !isAdmin) return;
+    const existing = liveResults.find((r) => r.id === resultId);
+    const oldAttachmentId = existing?.attachmentId;
+    try {
+      const batch = writeBatch(db);
+      const updatePayload: Record<string, unknown> = {
+        rollNumber: clampText(input.rollNumber, FIELD_LIMITS.rollNumber.max),
+        studentName: clampText(input.studentName, FIELD_LIMITS.displayName.max),
+        department: clampText(input.department, FIELD_LIMITS.department.max),
+        semester: input.semester,
+        gpa: Math.min(5, Math.max(0, Number(input.gpa))),
+        status: input.status,
+        subjects: input.subjects.slice(0, 15).map((s) => ({
+          code: clampText(s.code, FIELD_LIMITS.courseCode.max),
+          title: clampText(s.title, FIELD_LIMITS.subjectTitle.max),
+          marks: Math.min(100, Math.max(0, Number(s.marks))),
+          grade: clampText(s.grade, FIELD_LIMITS.gradeLabel.max),
+          gp: Math.min(5, Math.max(0, Number(s.gp))),
+        })),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (attachment) {
+        const attachmentId = generateSafeId('att');
+        batch.set(doc(db, 'attachments', attachmentId), {
+          authorId: user.uid,
+          fileName: clampText(attachment.fileName, FIELD_LIMITS.attachmentName.max),
+          mimeType: attachment.mimeType,
+          kind: attachment.kind,
+          sizeBytes: Math.min(FIELD_LIMITS.attachmentMaxBytes, Math.max(1, attachment.sizeBytes)),
+          dataUrl: attachment.dataUrl,
+          visibility: 'campus',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        updatePayload.attachmentId = attachmentId;
+        updatePayload.attachmentName = clampText(attachment.fileName, FIELD_LIMITS.attachmentName.max);
+        updatePayload.attachmentKind = attachment.kind;
+      } else if (removeAttachment && oldAttachmentId) {
+        updatePayload.attachmentId = deleteField();
+        updatePayload.attachmentName = deleteField();
+        updatePayload.attachmentKind = deleteField();
+      }
+
+      batch.update(doc(db, 'results', resultId), updatePayload);
+      await batch.commit();
+
+      if ((attachment || removeAttachment) && oldAttachmentId) {
+        attachmentCacheRef.current.delete(oldAttachmentId);
+        await deleteDoc(doc(db, 'attachments', oldAttachmentId)).catch(() => null);
+      }
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `results/${resultId}`);
     }
   }
 
@@ -1067,9 +1493,9 @@ function CampusPortal() {
         </div>
       )}
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8">
-        {activeTab === 'routine' && (
-          <ClassRoutineView
+      <main className="flex-1 max-w-6xl w-full min-w-0 mx-auto px-3.5 sm:px-6 lg:px-8 py-4 sm:py-7">
+        {activeTab === 'home' && (
+          <HomeView
             routine={routine}
             notices={notices}
             hasLiveRoutine={liveRoutine.length > 0}
@@ -1078,13 +1504,39 @@ function CampusPortal() {
             isAdmin={isAdmin}
             profile={profile}
             importingStarter={importingStarter}
+            officialRoutine={liveOfficialRoutine}
             onAddSlot={handleAddRoutineSlot}
             onUpdateSlot={handleUpdateRoutineSlot}
             onDeleteSlot={handleDeleteRoutineSlot}
             onImportStarter={handleImportStarterRoutine}
+            onFetchAttachment={handleFetchAttachment}
+            onSaveOfficialRoutine={handleSaveOfficialRoutine}
+            onDeleteOfficialRoutine={handleDeleteOfficialRoutine}
+            onOpenAttachment={(attId, title) => void handleOpenAttachment(attId, title)}
             onEditPrincipal={() => setShowPrincipalModal(true)}
             onSignIn={() => void handleSignIn()}
-            onNavigate={setActiveTab}
+            onNavigate={(tab) => {
+              setActiveTab(tab);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        )}
+
+        {activeTab === 'routine' && (
+          <ClassRoutineView
+            routine={routine}
+            hasLiveRoutine={liveRoutine.length > 0}
+            isAdmin={isAdmin}
+            importingStarter={importingStarter}
+            officialRoutine={liveOfficialRoutine}
+            onAddSlot={handleAddRoutineSlot}
+            onUpdateSlot={handleUpdateRoutineSlot}
+            onDeleteSlot={handleDeleteRoutineSlot}
+            onImportStarter={handleImportStarterRoutine}
+            onFetchAttachment={handleFetchAttachment}
+            onSaveOfficialRoutine={handleSaveOfficialRoutine}
+            onDeleteOfficialRoutine={handleDeleteOfficialRoutine}
+            onOpenAttachment={(attId, title) => void handleOpenAttachment(attId, title)}
           />
         )}
 
@@ -1115,6 +1567,7 @@ function CampusPortal() {
             resultSheets={liveResultSheets}
             isAdmin={isAdmin}
             onPublishResult={handlePublishResult}
+            onUpdateResult={handleUpdateResult}
             onDeleteResult={handleDeleteResult}
             onPublishResultSheet={handlePublishResultSheet}
             onDeleteResultSheet={handleDeleteResultSheet}
@@ -1131,6 +1584,7 @@ function CampusPortal() {
             currentUserName={profile?.displayName || user?.displayName || ''}
             isAdmin={isAdmin}
             onCreateArticle={handleCreateArticle}
+            onUpdateArticle={handleUpdateArticle}
             onApproveArticle={handleApproveArticle}
             onDismissArticle={handleDismissArticle}
             onToggleFeature={handleToggleFeatureArticle}
@@ -1139,12 +1593,33 @@ function CampusPortal() {
             onSignIn={() => void handleSignIn()}
           />
         )}
+        {activeTab === 'more' && (
+          <MoreView
+            teachersCount={teachers.length}
+            magazineCount={articles.length}
+            pendingReviewCount={reviewQueueArticles.filter((a) => (a.status ?? 'pending') === 'pending').length}
+            isSignedIn={isSignedIn}
+            isAdmin={isAdmin}
+            profile={profile}
+            onNavigate={(tab) => {
+              setActiveTab(tab);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onSignIn={() => void handleSignIn()}
+            onOpenProfile={() => setShowProfileModal(true)}
+            onEditPrincipal={() => setShowPrincipalModal(true)}
+            onOpenAdminPanel={() => setShowAdminPanel(true)}
+          />
+        )}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white mt-10 sm:mt-12 pb-20 md:pb-0">
+      <footer className="border-t border-slate-200 bg-white mt-10 sm:mt-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 text-center sm:text-left">
-          <p>Narsingdi Science College — Routine, Notice, Teachers, Results & Magazine</p>
+          <p>Narsingdi Science College — Home, Routine, Notice, Teachers, Results &amp; Magazine</p>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+            <button type="button" onClick={() => setActiveTab('home')} className="hover:text-slate-900">
+              Home
+            </button>
             <button type="button" onClick={() => setActiveTab('routine')} className="hover:text-slate-900">
               Class Routine
             </button>
@@ -1162,16 +1637,16 @@ function CampusPortal() {
             </button>
           </div>
         </div>
-        <div className="bg-[#0f1e36] border-t border-[#1e3354]">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-8 flex justify-center">
-            <div className="w-full sm:w-auto flex items-center justify-between gap-4 sm:gap-7 px-5 sm:px-8 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-white to-slate-50 border border-slate-200 border-t-[3px] border-t-[#1d4ed8] shadow-xl">
+        <div className="bg-[#0f1e36] border-t border-[#1e3354] pb-[76px] md:pb-0">
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-7 sm:py-8 flex justify-center">
+            <div className="w-full sm:w-auto flex items-center justify-between gap-3 sm:gap-7 px-3.5 sm:px-8 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-white to-slate-50 border border-slate-200 border-t-[3px] border-t-[#1d4ed8] shadow-xl">
               <div className="min-w-0 text-left">
                 <p className="text-[11px] font-semibold tracking-wider text-slate-500">
                   Crafted &amp; Developed by
                 </p>
-                <p className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-display text-lg sm:text-2xl font-semibold text-[#0f1e36] tracking-tight leading-tight">
+                <p className="mt-1 flex items-center gap-x-2 whitespace-nowrap font-display text-[15px] min-[400px]:text-base sm:text-2xl font-semibold text-[#0f1e36] tracking-tight leading-tight">
                   <span>Zerror IT</span>
-                  <span aria-hidden="true" className="h-4 w-px bg-slate-300" />
+                  <span aria-hidden="true" className="h-3.5 sm:h-4 w-px bg-slate-300 shrink-0" />
                   <span>MD. Yeasin</span>
                 </p>
                 <div aria-hidden="true" className="my-2 h-px w-16 bg-slate-200" />
@@ -1182,7 +1657,7 @@ function CampusPortal() {
                 </p>
               </div>
 
-              <div className="shrink-0 pl-3 sm:pl-6 border-l border-slate-200 flex items-center justify-center">
+              <div className="shrink-0 pl-2.5 sm:pl-6 border-l border-slate-200 flex items-center justify-center">
                 <DeveloperCat />
               </div>
             </div>
@@ -1196,9 +1671,29 @@ function CampusPortal() {
       {showProfileModal && profile && (
         <ProfileModal
           profile={profile}
+          isAdmin={isAdmin}
+          onOpenAdminPanel={() => setShowAdminPanel(true)}
           onSave={handleSaveProfile}
           onSignOut={handleSignOut}
           onClose={() => setShowProfileModal(false)}
+        />
+      )}
+
+      {showAdminPanel && isAdmin && (
+        <AdminPanelModal
+          notices={notices}
+          results={results}
+          articles={articles}
+          onCreateNotice={handleCreateNotice}
+          onUpdateNotice={handleUpdateNotice}
+          onDeleteNotice={handleDeleteNotice}
+          onPublishResult={handlePublishResult}
+          onUpdateResult={handleUpdateResult}
+          onDeleteResult={handleDeleteResult}
+          onCreateArticle={handleCreateArticle}
+          onUpdateArticle={handleUpdateArticle}
+          onDeleteArticle={handleDeleteArticle}
+          onClose={() => setShowAdminPanel(false)}
         />
       )}
 

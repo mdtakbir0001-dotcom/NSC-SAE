@@ -168,6 +168,13 @@
           "type": "string",
           "enum": ["pdf", "image"]
         },
+        "displayDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Editable notice display date (YYYY-MM-DD)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -264,6 +271,19 @@
         "attachmentKind": {
           "type": "string",
           "enum": ["pdf", "image"]
+        },
+        "imageUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100000,
+          "description": "Optional cover image: empty, https:// URL, /assets/ path, or bounded compressed image data URL (jpeg/png/webp)."
+        },
+        "displayDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Editable article publication date (YYYY-MM-DD)."
         },
         "createdAt": {
           "type": "string",
@@ -642,6 +662,113 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SeedStatus": {
+      "title": "SeedStatus",
+      "description": "One-time migration sentinel preventing deleted initial notices, results, or magazine entries from re-appearing.",
+      "type": "object",
+      "properties": {
+        "seededBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "noticesSeeded": {
+          "type": "boolean"
+        },
+        "resultsSeeded": {
+          "type": "boolean"
+        },
+        "magazineSeeded": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "seededBy",
+        "noticesSeeded",
+        "resultsSeeded",
+        "magazineSeeded",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OfficialRoutine": {
+      "title": "OfficialRoutine",
+      "description": "Metadata for the uploaded official college routine image (JPG/PNG) or PDF stored under /collegeInfo/officialRoutine.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "attachmentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "attachmentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "attachmentKind": {
+          "type": "string",
+          "enum": ["pdf", "image"]
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["application/pdf", "image/jpeg", "image/png", "image/webp"]
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "title",
+        "attachmentId",
+        "attachmentName",
+        "attachmentKind",
+        "mimeType",
+        "sizeBytes",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -679,7 +806,7 @@
     },
     "/collegeInfo/{docId}": {
       "schema": { "$ref": "#/entities/PrincipalProfile" },
-      "description": "Public college leadership info document (docId: principal) managed by admins."
+      "description": "Public college singleton info documents managed by admins (docId: principal, seedStatus, officialRoutine)."
     }
   }
 }
