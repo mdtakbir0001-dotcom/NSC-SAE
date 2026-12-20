@@ -13,68 +13,35 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         injectRegister: false,
-        includeAssets: [
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-maskable-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
-        manifest: {
-          id: '/',
-          name: 'Narsingdi Science College',
-          short_name: 'NSC',
-          description:
-            'Official campus portal for Narsingdi Science College: class routine, notices, faculty directory, semester results, and campus magazine.',
-          lang: 'en',
-          dir: 'ltr',
-          theme_color: '#0f1e36',
-          background_color: '#0f1e36',
-          display: 'standalone',
-          orientation: 'portrait-primary',
-          start_url: '/',
-          scope: '/',
-          categories: ['education'],
-          prefer_related_applications: false,
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
+        manifest: false,
         workbox: {
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
           navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/__\/auth\//, /^\/api\//],
-          globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}', 'pwa-*.png', 'apple-touch-icon.png'],
+          navigateFallbackDenylist: [
+            /^\/__\/auth\//,
+            /^\/api\//,
+            /^\/firebase-applet-config\.json$/,
+          ],
+          globPatterns: [
+            '**/*.{js,css,html,ico,svg,woff,woff2,webmanifest}',
+            'pwa-*.png',
+            'apple-touch-icon.png',
+          ],
           runtimeCaching: [
             {
               urlPattern:
-                /^https:\/\/(firestore|identitytoolkit|securetoken|firebaseinstallations|firebase)\.googleapis\.com\/.*/i,
+                /^https:\/\/(firestore|identitytoolkit|securetoken|firebaseinstallations|firebase|firebasestorage|apis|accounts)\.googleapis\.com\/.*/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /^https:\/\/accounts\.google\.com\/.*/i,
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: /^https:\/\/[^/]+\.(firebaseio\.com|firebasedatabase\.app)\/.*/i,
               handler: 'NetworkOnly',
             },
             {
@@ -109,7 +76,7 @@ export default defineConfig(() => {
         },
         devOptions: {
           enabled: true,
-          type: 'module',
+          type: 'classic',
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

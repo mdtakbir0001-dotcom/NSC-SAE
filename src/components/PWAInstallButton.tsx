@@ -25,7 +25,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
         }`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>{compact ? 'Install' : 'Install App'}</span>
+        <span>Install App</span>
       </button>
     );
   }
@@ -44,7 +44,7 @@ export function PWAInstallButton({ compact = false }: PWAInstallButtonProps) {
           }`}
         >
           <Download className="w-3.5 h-3.5 shrink-0" />
-          <span>{compact ? 'Install' : 'Install App'}</span>
+          <span>Install App</span>
         </button>
 
         {showIOSGuide && (

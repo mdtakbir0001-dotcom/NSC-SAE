@@ -58,7 +58,7 @@ export function TopNav({
               alt="Narsingdi Science College Crest"
               className="w-7 h-7 md:w-8 md:h-8 object-contain rounded bg-white shrink-0"
             />
-            <span className="sm:hidden truncate">NSC Portal</span>
+            <span className="sm:hidden truncate">NSC</span>
             <span className="hidden sm:inline truncate">Narsingdi Science College</span>
           </button>
 

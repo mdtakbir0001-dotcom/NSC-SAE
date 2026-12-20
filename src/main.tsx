@@ -6,6 +6,9 @@ import './index.css';
 if ('serviceWorker' in navigator) {
   registerSW({
     immediate: true,
+    onRegisterError(error) {
+      console.error('Service worker registration failed:', error);
+    },
   });
 }
 
