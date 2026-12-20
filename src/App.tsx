@@ -21,17 +21,20 @@ import { ClassRoutineView } from './components/ClassRoutineView';
 import { DeveloperCat } from './components/DeveloperCat';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { HomeView } from './components/HomeView';
+import { LibraryView } from './components/LibraryView';
 import { MagazineView } from './components/MagazineView';
 import { MoreView } from './components/MoreView';
 import { NoticeBoardView } from './components/NoticeBoardView';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PrincipalEditModal } from './components/PrincipalEditModal';
 import { ProfileModal } from './components/ProfileModal';
+import { PWAInstallBanner } from './components/PWAInstallBanner';
 import { ResultsView } from './components/ResultsView';
 import { ScrollToTopButton } from './components/ScrollToTopButton';
 import { TeachersView } from './components/TeachersView';
 import { TopNav } from './components/TopNav';
 import {
+  INITIAL_LIBRARY_BOOKS,
   INITIAL_MAGAZINE_RECORDS,
   INITIAL_NOTICE_RECORDS,
   INITIAL_RESULT_RECORDS,
@@ -50,6 +53,7 @@ import {
   type CampusNotice,
   type CampusTab,
   type DraftAttachment,
+  type LibraryBook,
   type MagazineArticle,
   type OfficialRoutineDoc,
   type PrincipalProfile,
@@ -94,11 +98,15 @@ function CampusPortal() {
   const [liveTeachers, setLiveTeachers] = useState<TeacherProfile[]>([]);
   const [liveResults, setLiveResults] = useState<SemesterResult[]>([]);
   const [liveResultSheets, setLiveResultSheets] = useState<ResultSheet[]>([]);
+  const [liveLibraryBooks, setLiveLibraryBooks] = useState<LibraryBook[]>([]);
+  const [libraryBooksLoaded, setLibraryBooksLoaded] = useState(false);
+  const [librarySeeded, setLibrarySeeded] = useState<boolean | null>(null);
   const [livePrincipal, setLivePrincipal] = useState<PrincipalProfile | null>(null);
   const [liveOfficialRoutine, setLiveOfficialRoutine] = useState<OfficialRoutineDoc | null>(null);
   const [showPrincipalModal, setShowPrincipalModal] = useState(false);
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const migrationAttemptedRef = useRef(false);
+  const libraryMigrationAttemptedRef = useRef(false);
 
   // Attachment viewer modal + client cache (fetches file bytes on demand only!)
   const attachmentCacheRef = useRef<Map<string, CampusAttachment>>(new Map());
@@ -371,6 +379,27 @@ function CampusPortal() {
       },
     );
 
+    const libraryQuery = query(
+      collection(db, 'libraryBooks'),
+      where('visibility', '==', 'campus'),
+      limit(60),
+    );
+    const unsubLibrary = onSnapshot(
+      libraryQuery,
+      (snapshot) => {
+        const rows: LibraryBook[] = snapshot.docs.map((d) => ({
+          ...(d.data() as Omit<LibraryBook, 'id'>),
+          id: d.id,
+        }));
+        setLiveLibraryBooks(rows);
+        setLibraryBooksLoaded(true);
+      },
+      (error) => {
+        setLibraryBooksLoaded(true);
+        handleFirestoreError(error, OperationType.LIST, 'libraryBooks');
+      },
+    );
+
     return () => {
       unsubRoutines();
       unsubNotices();
@@ -378,6 +407,7 @@ function CampusPortal() {
       unsubTeachers();
       unsubResults();
       unsubResultSheets();
+      unsubLibrary();
       unsubPrincipal();
       unsubOfficialRoutine();
     };
@@ -565,6 +595,73 @@ function CampusPortal() {
     void migrateInitialRecordsOnce();
   }, [authReady, user, isAdmin]);
 
+  // One-time migration: seed 5 demo Library books into Firestore on first Admin sign-in,
+  // guarded by collegeInfo/librarySeedStatus so deleted books never reappear.
+  useEffect(() => {
+    if (!authReady || !user || !isAdmin || libraryMigrationAttemptedRef.current) return;
+    libraryMigrationAttemptedRef.current = true;
+    const adminUid = user.uid;
+
+    async function migrateLibraryBooksOnce() {
+      try {
+        const sentinelRef = doc(db, 'collegeInfo', 'librarySeedStatus');
+        const sentinelSnap = await getDoc(sentinelRef);
+        if (sentinelSnap.exists()) {
+          setLibrarySeeded(true);
+          return;
+        }
+
+        const batch = writeBatch(db);
+        const existingChecks = await Promise.all(
+          INITIAL_LIBRARY_BOOKS.map((b) => getDoc(doc(db, 'libraryBooks', b.id)).catch(() => null)),
+        );
+
+        INITIAL_LIBRARY_BOOKS.forEach((b, idx) => {
+          if (!existingChecks[idx]?.exists()) {
+            batch.set(doc(db, 'libraryBooks', b.id), {
+              authorId: adminUid,
+              title: clampText(b.title, FIELD_LIMITS.bookTitle.max),
+              author: clampText(b.author, FIELD_LIMITS.bookAuthor.max),
+              category: clampText(b.category, FIELD_LIMITS.bookCategory.max),
+              coverUrl: b.coverUrl,
+              pdfUrl: b.pdfUrl,
+              isDemo: b.isDemo,
+              visibility: 'campus',
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+
+        batch.set(sentinelRef, {
+          seededBy: adminUid,
+          librarySeeded: true,
+          visibility: 'campus',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+
+        await batch.commit();
+        setLibrarySeeded(true);
+      } catch (error) {
+        console.error('One-time library seed failed', error);
+      }
+    }
+
+    void migrateLibraryBooksOnce();
+  }, [authReady, user, isAdmin]);
+
+  const previewLibraryBooks: LibraryBook[] = useMemo(
+    () =>
+      INITIAL_LIBRARY_BOOKS.map((b) => ({
+        ...b,
+        authorId: 'preview',
+        visibility: 'campus' as const,
+        isPreviewOnly: true,
+      })),
+    [],
+  );
+
   const isSignedIn = Boolean(user);
   const routine = liveRoutine.length > 0 ? liveRoutine : STARTER_ROUTINE;
   const principal = livePrincipal ?? STARTER_PRINCIPAL;
@@ -573,6 +670,12 @@ function CampusPortal() {
   const articles = liveMagazine;
   const results = liveResults;
   const teachers = useMemo(() => [...liveTeachers, ...STARTER_TEACHERS], [liveTeachers]);
+  const isLibraryPreviewMode =
+    libraryBooksLoaded && liveLibraryBooks.length === 0 && !(isAdmin && librarySeeded === true);
+  const libraryBooks = useMemo(() => {
+    const list = isLibraryPreviewMode ? previewLibraryBooks : liveLibraryBooks;
+    return [...list].sort((a, b) => a.category.localeCompare(b.category) || a.title.localeCompare(b.title));
+  }, [isLibraryPreviewMode, previewLibraryBooks, liveLibraryBooks]);
 
   async function handleSignIn() {
     setAuthNotice('');
@@ -676,7 +779,12 @@ function CampusPortal() {
     slotId: string,
     input: Omit<RoutineSlot, 'id' | 'ownerId' | 'visibility'>,
   ) {
-    if (!user || !isAdmin) return;
+    if (!user || !isAdmin) {
+      throw new Error('Only authorized admins can edit routine entries.');
+    }
+    if (!slotId || !FIELD_LIMITS.idPattern.test(slotId)) {
+      throw new Error('Invalid routine entry ID.');
+    }
     const existing = liveRoutine.find((r) => r.id === slotId);
     try {
       await updateDoc(doc(db, 'routines', slotId), {
@@ -978,6 +1086,58 @@ function CampusPortal() {
       }
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, `notices/${notice.id}`);
+    }
+  }
+
+  async function handleCreateLibraryBook(
+    input: Omit<LibraryBook, 'id' | 'authorId' | 'visibility' | 'isPreviewOnly'>,
+  ) {
+    if (!user || !isAdmin) return;
+    const id = generateSafeId('book');
+    try {
+      await setDoc(doc(db, 'libraryBooks', id), {
+        authorId: user.uid,
+        title: clampText(input.title, FIELD_LIMITS.bookTitle.max),
+        author: clampText(input.author, FIELD_LIMITS.bookAuthor.max),
+        category: clampText(input.category, FIELD_LIMITS.bookCategory.max),
+        coverUrl: input.coverUrl.trim().slice(0, FIELD_LIMITS.bookCoverUrl.max),
+        pdfUrl: input.pdfUrl.trim().slice(0, FIELD_LIMITS.bookPdfUrl.max),
+        isDemo: Boolean(input.isDemo),
+        visibility: 'campus',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `libraryBooks/${id}`);
+    }
+  }
+
+  async function handleUpdateLibraryBook(
+    bookId: string,
+    input: Pick<LibraryBook, 'title' | 'author' | 'category' | 'coverUrl' | 'pdfUrl' | 'isDemo'>,
+  ) {
+    if (!user || !isAdmin) return;
+    try {
+      await updateDoc(doc(db, 'libraryBooks', bookId), {
+        title: clampText(input.title, FIELD_LIMITS.bookTitle.max),
+        author: clampText(input.author, FIELD_LIMITS.bookAuthor.max),
+        category: clampText(input.category, FIELD_LIMITS.bookCategory.max),
+        coverUrl: input.coverUrl.trim().slice(0, FIELD_LIMITS.bookCoverUrl.max),
+        pdfUrl: input.pdfUrl.trim().slice(0, FIELD_LIMITS.bookPdfUrl.max),
+        isDemo: Boolean(input.isDemo),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `libraryBooks/${bookId}`);
+    }
+  }
+
+  async function handleDeleteLibraryBook(book: LibraryBook) {
+    if (!user || !isAdmin || book.isPreviewOnly) return;
+    try {
+      await deleteDoc(doc(db, 'libraryBooks', book.id));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `libraryBooks/${book.id}`);
     }
   }
 
@@ -1478,6 +1638,8 @@ function CampusPortal() {
         onOpenProfile={() => setShowProfileModal(true)}
       />
 
+      <PWAInstallBanner />
+
       {authNotice && (
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4">
           <div className="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-lg px-4 py-3 flex items-center justify-between gap-4">
@@ -1575,6 +1737,17 @@ function CampusPortal() {
           />
         )}
 
+        {activeTab === 'library' && (
+          <LibraryView
+            books={libraryBooks}
+            isAdmin={isAdmin}
+            isPreviewMode={isLibraryPreviewMode}
+            onCreateBook={handleCreateLibraryBook}
+            onUpdateBook={handleUpdateLibraryBook}
+            onDeleteBook={handleDeleteLibraryBook}
+          />
+        )}
+
         {activeTab === 'magazine' && (
           <MagazineView
             articles={articles}
@@ -1597,6 +1770,7 @@ function CampusPortal() {
           <MoreView
             teachersCount={teachers.length}
             magazineCount={articles.length}
+            libraryCount={libraryBooks.length}
             pendingReviewCount={reviewQueueArticles.filter((a) => (a.status ?? 'pending') === 'pending').length}
             isSignedIn={isSignedIn}
             isAdmin={isAdmin}
@@ -1615,7 +1789,7 @@ function CampusPortal() {
 
       <footer className="border-t border-slate-200 bg-white mt-10 sm:mt-12">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 text-center sm:text-left">
-          <p>Narsingdi Science College — Home, Routine, Notice, Teachers, Results &amp; Magazine</p>
+          <p>Narsingdi Science College — Home, Routine, Notice, Teachers, Results, Library &amp; Magazine</p>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
             <button type="button" onClick={() => setActiveTab('home')} className="hover:text-slate-900">
               Home
@@ -1632,6 +1806,9 @@ function CampusPortal() {
             <button type="button" onClick={() => setActiveTab('results')} className="hover:text-slate-900">
               Results
             </button>
+            <button type="button" onClick={() => setActiveTab('library')} className="hover:text-slate-900">
+              Library
+            </button>
             <button type="button" onClick={() => setActiveTab('magazine')} className="hover:text-slate-900">
               Magazine
             </button>
@@ -1642,18 +1819,16 @@ function CampusPortal() {
             <div className="w-full sm:w-auto flex items-center justify-between gap-3 sm:gap-7 px-3.5 sm:px-8 py-4 sm:py-5 rounded-2xl bg-gradient-to-b from-white to-slate-50 border border-slate-200 border-t-[3px] border-t-[#1d4ed8] shadow-xl">
               <div className="min-w-0 text-left">
                 <p className="text-[11px] font-semibold tracking-wider text-slate-500">
-                  Crafted &amp; Developed by
+                  Designed &amp; Developed by
                 </p>
-                <p className="mt-1 flex items-center gap-x-2 whitespace-nowrap font-display text-[15px] min-[400px]:text-base sm:text-2xl font-semibold text-[#0f1e36] tracking-tight leading-tight">
+                <div className="mt-1 flex items-center gap-1.5 sm:gap-2.5 font-display text-[15px] sm:text-2xl font-bold text-[#0f1e36] tracking-tight leading-tight whitespace-nowrap">
                   <span>Zerror IT</span>
-                  <span aria-hidden="true" className="h-3.5 sm:h-4 w-px bg-slate-300 shrink-0" />
+                  <span aria-hidden="true" className="h-3.5 sm:h-5 w-px bg-slate-300 shrink-0" />
                   <span>MD. Yeasin</span>
-                </p>
+                </div>
                 <div aria-hidden="true" className="my-2 h-px w-16 bg-slate-200" />
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs sm:text-sm font-medium text-slate-700 leading-snug">
-                  <span>Batch 25/26</span>
-                  <span aria-hidden="true" className="text-slate-400 font-bold">·</span>
-                  <span>Ex NSCian</span>
+                <p className="text-xs sm:text-sm font-semibold text-slate-700 leading-snug whitespace-nowrap">
+                  NSCian • Batch 2024–25
                 </p>
               </div>
 
@@ -1684,6 +1859,7 @@ function CampusPortal() {
           notices={notices}
           results={results}
           articles={articles}
+          libraryBooks={libraryBooks}
           onCreateNotice={handleCreateNotice}
           onUpdateNotice={handleUpdateNotice}
           onDeleteNotice={handleDeleteNotice}
@@ -1693,6 +1869,9 @@ function CampusPortal() {
           onCreateArticle={handleCreateArticle}
           onUpdateArticle={handleUpdateArticle}
           onDeleteArticle={handleDeleteArticle}
+          onCreateBook={handleCreateLibraryBook}
+          onUpdateBook={handleUpdateLibraryBook}
+          onDeleteBook={handleDeleteLibraryBook}
           onClose={() => setShowAdminPanel(false)}
         />
       )}

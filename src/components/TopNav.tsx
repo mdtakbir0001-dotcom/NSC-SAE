@@ -29,6 +29,7 @@ const DESKTOP_NAV_ITEMS: { id: CampusTab; label: string }[] = [
   { id: 'notice', label: 'Notice' },
   { id: 'teachers', label: 'Teachers' },
   { id: 'results', label: 'Results' },
+  { id: 'library', label: 'Library' },
   { id: 'magazine', label: 'Magazine' },
 ];
 
@@ -63,7 +64,11 @@ export function TopNav({
 }: TopNavProps) {
   const displayName = profile?.displayName || user?.displayName || (isAdmin ? 'Admin' : 'Student');
   const accountLabel = displayName.split(' ')[0];
-  const isMoreGroupActive = activeTab === 'more' || activeTab === 'teachers' || activeTab === 'magazine';
+  const isMoreGroupActive =
+    activeTab === 'more' ||
+    activeTab === 'teachers' ||
+    activeTab === 'magazine' ||
+    activeTab === 'library';
 
   function handleSelect(tab: CampusTab) {
     onSelectTab(tab);

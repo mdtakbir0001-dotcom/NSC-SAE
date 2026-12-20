@@ -183,3 +183,60 @@ export const INITIAL_MAGAZINE_RECORDS: Array<{
     body: `Walk into the Central Reading Hall at nine in the morning and you will notice something rare: unhurried focus. Long oak tables, open problem notebooks, and the quiet turning of textbook pages create an atmosphere that no phone screen can replicate.\n\nIn mathematics and physics especially, true understanding rarely comes from skimming solved answers. It emerges when you sit with a difficult proof for twenty minutes, test edge cases on scratch paper, and discover why a theorem holds.\n\nAs final examinations approach, consider setting aside one device-free hour each day in the library. Your future self—and your curiosity—will thank you.`,
   },
 ];
+
+export const INITIAL_LIBRARY_BOOKS: Array<{
+  id: string;
+  title: string;
+  author: string;
+  category: string;
+  coverUrl: string;
+  pdfUrl: string;
+  isDemo: boolean;
+}> = [
+  {
+    id: 'nsc-book-physics',
+    title: 'HSC Physics — Demo Book',
+    author: 'Department of Physics, NSC (Sample)',
+    category: 'Physics',
+    coverUrl: '',
+    pdfUrl: '',
+    isDemo: true,
+  },
+  {
+    id: 'nsc-book-chemistry',
+    title: 'HSC Chemistry — Demo Book',
+    author: 'Department of Chemistry, NSC (Sample)',
+    category: 'Chemistry',
+    coverUrl: '',
+    pdfUrl: '',
+    isDemo: true,
+  },
+  {
+    id: 'nsc-book-mathematics',
+    title: 'HSC Mathematics — Demo Book',
+    author: 'Department of Mathematics, NSC (Sample)',
+    category: 'Mathematics',
+    coverUrl: '',
+    pdfUrl: '',
+    isDemo: true,
+  },
+  {
+    id: 'nsc-book-biology',
+    title: 'HSC Biology — Demo Book',
+    author: 'Department of Biology, NSC (Sample)',
+    category: 'Biology',
+    coverUrl: '',
+    pdfUrl: '',
+    isDemo: true,
+  },
+  {
+    id: 'nsc-book-english',
+    title: 'HSC English — Demo Book',
+    author: 'Department of English, NSC (Sample)',
+    category: 'English',
+    coverUrl: '',
+    pdfUrl: '',
+    isDemo: true,
+  },
+];
+

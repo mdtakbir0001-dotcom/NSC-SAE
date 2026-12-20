@@ -299,6 +299,42 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPdfUrl(url) {
+      return url is string && (
+        url == '' ||
+        (url.size() >= 10 && url.size() <= 1000 && url.matches('^https://.+'))
+      );
+    }
+
+    function isValidLibraryBook(data) {
+      return data.authorId is string
+        && isValidId(data.authorId)
+        && data.title is string
+        && data.title.size() >= 2
+        && data.title.size() <= 140
+        && data.author is string
+        && data.author.size() >= 2
+        && data.author.size() <= 100
+        && data.category is string
+        && data.category.size() >= 2
+        && data.category.size() <= 60
+        && isValidPhotoUrl(data.coverUrl)
+        && isValidPdfUrl(data.pdfUrl)
+        && data.isDemo is bool
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLibrarySeedStatus(data) {
+      return data.seededBy is string
+        && isValidId(data.seededBy)
+        && data.librarySeeded is bool
+        && data.visibility == 'campus'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidAttachmentDataUrl(url, mime) {
       return url is string
         && url.size() >= 30
@@ -562,11 +598,32 @@ service cloud.firestore {
       allow delete: if isValidId(sheetId) && isAdmin();
     }
 
+    match /libraryBooks/{bookId} {
+      allow get: if isValidId(bookId) && existing().visibility == 'campus';
+      allow list: if existing().visibility == 'campus';
+      allow create: if isValidId(bookId)
+        && isAdmin()
+        && incoming().keys().hasAll(['authorId', 'title', 'author', 'category', 'coverUrl', 'pdfUrl', 'isDemo', 'visibility', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['authorId', 'title', 'author', 'category', 'coverUrl', 'pdfUrl', 'isDemo', 'visibility', 'createdAt', 'updatedAt'])
+        && isValidLibraryBook(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bookId)
+        && isAdmin()
+        && isValidLibraryBook(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'author', 'category', 'coverUrl', 'pdfUrl', 'isDemo', 'updatedAt']);
+      allow delete: if isValidId(bookId) && isAdmin();
+    }
+
     match /collegeInfo/{docId} {
       allow get: if isValidId(docId) && (
         (docId == 'principal' && (resource == null || existing().visibility == 'campus')) ||
         (docId == 'officialRoutine' && (resource == null || existing().visibility == 'campus')) ||
-        (docId == 'seedStatus' && isAdmin())
+        ((docId == 'seedStatus' || docId == 'librarySeedStatus') && isAdmin())
       );
       allow list: if false;
       allow create: if isValidId(docId) && isAdmin() && (
@@ -583,6 +640,14 @@ service cloud.firestore {
           && incoming().keys().hasAll(['seededBy', 'noticesSeeded', 'resultsSeeded', 'magazineSeeded', 'visibility', 'createdAt', 'updatedAt'])
           && incoming().keys().hasOnly(['seededBy', 'noticesSeeded', 'resultsSeeded', 'magazineSeeded', 'visibility', 'createdAt', 'updatedAt'])
           && isValidSeedStatus(incoming())
+          && incoming().seededBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+        ) || (
+          docId == 'librarySeedStatus'
+          && incoming().keys().hasAll(['seededBy', 'librarySeeded', 'visibility', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['seededBy', 'librarySeeded', 'visibility', 'createdAt', 'updatedAt'])
+          && isValidLibrarySeedStatus(incoming())
           && incoming().seededBy == request.auth.uid
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time

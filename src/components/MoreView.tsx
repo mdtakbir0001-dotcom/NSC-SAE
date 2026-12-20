@@ -6,6 +6,7 @@ import {
   ChevronRight,
   GraduationCap,
   Info,
+  Library,
   LogIn,
   MapPin,
   Pencil,
@@ -20,6 +21,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 interface MoreViewProps {
   teachersCount: number;
   magazineCount: number;
+  libraryCount: number;
   pendingReviewCount: number;
   isSignedIn: boolean;
   isAdmin: boolean;
@@ -34,6 +36,7 @@ interface MoreViewProps {
 export function MoreView({
   teachersCount,
   magazineCount,
+  libraryCount,
   pendingReviewCount,
   isSignedIn,
   isAdmin,
@@ -96,6 +99,25 @@ export function MoreView({
               <span className="block text-xs text-slate-500 tabular-nums">
                 {magazineCount} published stories
                 {isAdmin && pendingReviewCount > 0 ? ` · ${pendingReviewCount} pending review` : ''}
+              </span>
+            </span>
+          </span>
+          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('library')}
+          className="w-full px-4 py-3.5 min-h-[64px] flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition-colors"
+        >
+          <span className="flex items-center gap-3.5 min-w-0">
+            <span className="w-10 h-10 rounded-xl bg-slate-100 text-[#0f1e36] flex items-center justify-center shrink-0">
+              <Library className="w-5 h-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-slate-900">Library</span>
+              <span className="block text-xs text-slate-500 tabular-nums">
+                Digital books &amp; PDF reader · {libraryCount} books
               </span>
             </span>
           </span>
@@ -271,7 +293,7 @@ export function MoreView({
                     Admin Panel
                   </span>
                   <span className="block text-xs text-slate-500">
-                    Create, edit & delete Notices, Results & Magazine
+                    Create, edit &amp; delete Notices, Results, Magazine &amp; Library
                   </span>
                 </span>
               </span>

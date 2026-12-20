@@ -2,6 +2,7 @@ import {
   Bell,
   BookOpen,
   GraduationCap,
+  Library,
   Pencil,
   Pin,
   Plus,
@@ -14,9 +15,17 @@ import { useState, type FormEvent } from 'react';
 import { isValidCoverImageUrl } from '../lib/coverImage';
 import { formatDisplayDate, getTodayIsoDate } from '../lib/dateFormat';
 import {
+  LIBRARY_CATEGORIES,
+  formatLibraryError,
+  hasAvailablePdf,
+  isValidLibraryPdfUrl,
+} from '../lib/library';
+import {
   ALL_SEMESTERS,
+  FIELD_LIMITS,
   type CampusNotice,
   type DraftAttachment,
+  type LibraryBook,
   type MagazineArticle,
   type MagazineCategory,
   type NoticeCategory,
@@ -29,12 +38,13 @@ import { AttachmentField } from './AttachmentField';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { CoverImageField } from './CoverImageField';
 
-type AdminSection = 'notices' | 'results' | 'magazine';
+type AdminSection = 'notices' | 'results' | 'magazine' | 'library';
 
 interface AdminPanelModalProps {
   notices: CampusNotice[];
   results: SemesterResult[];
   articles: MagazineArticle[];
+  libraryBooks: LibraryBook[];
   onCreateNotice: (
     notice: Omit<
       CampusNotice,
@@ -110,6 +120,14 @@ interface AdminPanelModalProps {
     removeAttachment?: boolean,
   ) => Promise<void>;
   onDeleteArticle: (article: MagazineArticle) => Promise<void>;
+  onCreateBook: (
+    book: Omit<LibraryBook, 'id' | 'authorId' | 'visibility' | 'isPreviewOnly'>,
+  ) => Promise<void>;
+  onUpdateBook: (
+    bookId: string,
+    book: Pick<LibraryBook, 'title' | 'author' | 'category' | 'coverUrl' | 'pdfUrl' | 'isDemo'>,
+  ) => Promise<void>;
+  onDeleteBook: (book: LibraryBook) => Promise<void>;
   onClose: () => void;
 }
 
@@ -134,12 +152,14 @@ function computeGrade(marks: number): { grade: string; gp: number } {
 type PendingDelete =
   | { type: 'Notice'; item: CampusNotice; label: string }
   | { type: 'Result'; item: SemesterResult; label: string }
-  | { type: 'Magazine Entry'; item: MagazineArticle; label: string };
+  | { type: 'Magazine Entry'; item: MagazineArticle; label: string }
+  | { type: 'Library Book'; item: LibraryBook; label: string };
 
 export function AdminPanelModal({
   notices,
   results,
   articles,
+  libraryBooks,
   onCreateNotice,
   onUpdateNotice,
   onDeleteNotice,
@@ -149,6 +169,9 @@ export function AdminPanelModal({
   onCreateArticle,
   onUpdateArticle,
   onDeleteArticle,
+  onCreateBook,
+  onUpdateBook,
+  onDeleteBook,
   onClose,
 }: AdminPanelModalProps) {
   const [section, setSection] = useState<AdminSection>('notices');
@@ -204,6 +227,18 @@ export function AdminPanelModal({
   const [magRemoveAtt, setMagRemoveAtt] = useState(false);
   const [magError, setMagError] = useState('');
   const [magSaving, setMagSaving] = useState(false);
+
+  // Library form state
+  const [bookFormOpen, setBookFormOpen] = useState(false);
+  const [editingBookId, setEditingBookId] = useState<string | null>(null);
+  const [bookTitle, setBookTitle] = useState('');
+  const [bookAuthor, setBookAuthor] = useState('');
+  const [bookCategory, setBookCategory] = useState('Physics');
+  const [bookCoverUrl, setBookCoverUrl] = useState('');
+  const [bookPdfUrl, setBookPdfUrl] = useState('');
+  const [bookIsDemo, setBookIsDemo] = useState(false);
+  const [bookError, setBookError] = useState('');
+  const [bookSaving, setBookSaving] = useState(false);
 
   function flash(msg: string) {
     setFeedback(msg);
@@ -493,6 +528,87 @@ export function AdminPanelModal({
     }
   }
 
+  // Library helpers
+  function openNewBook() {
+    setEditingBookId(null);
+    setBookTitle('');
+    setBookAuthor('');
+    setBookCategory('Physics');
+    setBookCoverUrl('');
+    setBookPdfUrl('');
+    setBookIsDemo(false);
+    setBookError('');
+    setBookFormOpen(true);
+  }
+
+  function openEditBook(book: LibraryBook) {
+    setEditingBookId(book.id);
+    setBookTitle(book.title);
+    setBookAuthor(book.author);
+    setBookCategory(book.category);
+    setBookCoverUrl(book.coverUrl || '');
+    setBookPdfUrl(book.pdfUrl || '');
+    setBookIsDemo(Boolean(book.isDemo));
+    setBookError('');
+    setBookFormOpen(true);
+  }
+
+  async function saveBook(e: FormEvent) {
+    e.preventDefault();
+    setBookError('');
+    const cleanTitle = bookTitle.trim().slice(0, FIELD_LIMITS.bookTitle.max);
+    const cleanAuthor = bookAuthor.trim().slice(0, FIELD_LIMITS.bookAuthor.max);
+    const cleanCategory = bookCategory.trim().slice(0, FIELD_LIMITS.bookCategory.max);
+    const cleanCover = bookCoverUrl.trim();
+    const cleanPdf = bookPdfUrl.trim();
+
+    if (cleanTitle.length < FIELD_LIMITS.bookTitle.min) {
+      setBookError('Please enter a book name (at least 2 characters).');
+      return;
+    }
+    if (cleanAuthor.length < FIELD_LIMITS.bookAuthor.min) {
+      setBookError('Please enter the author name.');
+      return;
+    }
+    if (cleanCategory.length < FIELD_LIMITS.bookCategory.min) {
+      setBookError('Please enter a category.');
+      return;
+    }
+    if (cleanCover && !isValidCoverImageUrl(cleanCover)) {
+      setBookError('Please upload a cover image or enter a valid https:// or /assets/ URL.');
+      return;
+    }
+    if (cleanPdf && !isValidLibraryPdfUrl(cleanPdf)) {
+      setBookError('PDF URL must be a valid https:// link (or leave it empty for now).');
+      return;
+    }
+
+    setBookSaving(true);
+    try {
+      const payload = {
+        title: cleanTitle,
+        author: cleanAuthor,
+        category: cleanCategory,
+        coverUrl: cleanCover,
+        pdfUrl: cleanPdf,
+        isDemo: bookIsDemo,
+      };
+      if (editingBookId) {
+        await onUpdateBook(editingBookId, payload);
+        flash('Library book updated in Firebase.');
+      } else {
+        await onCreateBook(payload);
+        flash('Library book added to Firebase.');
+      }
+      setBookFormOpen(false);
+      setEditingBookId(null);
+    } catch (err) {
+      setBookError(formatLibraryError(err));
+    } finally {
+      setBookSaving(false);
+    }
+  }
+
   return (
     <div
       role="dialog"
@@ -516,7 +632,7 @@ export function AdminPanelModal({
                 Admin Panel
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-300 truncate">
-                Manage all live Firebase Notices, Results & Magazine entries
+                Manage all live Firebase Notices, Results, Magazine &amp; Library entries
               </p>
             </div>
           </div>
@@ -563,6 +679,16 @@ export function AdminPanelModal({
               <BookOpen className="w-3.5 h-3.5" />
               <span>Magazine ({articles.length})</span>
             </button>
+            <button
+              type="button"
+              onClick={() => switchSection('library')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+                section === 'library' ? 'bg-white text-[#0f1e36] shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Library className="w-3.5 h-3.5" />
+              <span>Library ({libraryBooks.length})</span>
+            </button>
           </div>
 
           {section === 'notices' && !noticeFormOpen && (
@@ -593,6 +719,16 @@ export function AdminPanelModal({
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Create New Magazine</span>
+            </button>
+          )}
+          {section === 'library' && !bookFormOpen && (
+            <button
+              type="button"
+              onClick={openNewBook}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0f1e36] hover:bg-[#173c5f] rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Add New Book</span>
             </button>
           )}
         </div>
@@ -1220,6 +1356,187 @@ export function AdminPanelModal({
               )}
             </div>
           )}
+
+          {/* LIBRARY TAB */}
+          {section === 'library' && (
+            <div className="space-y-4">
+              {bookFormOpen && (
+                <form onSubmit={saveBook} className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-display text-base font-semibold text-slate-900">
+                      {editingBookId ? 'Edit Library Book' : 'Add New Library Book'}
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setBookFormOpen(false)}
+                      className="text-xs text-slate-500 hover:text-slate-900"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  {bookError && (
+                    <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                      {bookError}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Book Name</label>
+                      <input
+                        type="text"
+                        required
+                        minLength={FIELD_LIMITS.bookTitle.min}
+                        maxLength={FIELD_LIMITS.bookTitle.max}
+                        value={bookTitle}
+                        onChange={(e) => setBookTitle(e.target.value)}
+                        placeholder="e.g., HSC Physics First Paper"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Category</label>
+                      <input
+                        type="text"
+                        list="admin-library-categories"
+                        required
+                        minLength={FIELD_LIMITS.bookCategory.min}
+                        maxLength={FIELD_LIMITS.bookCategory.max}
+                        value={bookCategory}
+                        onChange={(e) => setBookCategory(e.target.value)}
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                      />
+                      <datalist id="admin-library-categories">
+                        {LIBRARY_CATEGORIES.map((c) => (
+                          <option key={c} value={c} />
+                        ))}
+                      </datalist>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Author</label>
+                      <input
+                        type="text"
+                        required
+                        minLength={FIELD_LIMITS.bookAuthor.min}
+                        maxLength={FIELD_LIMITS.bookAuthor.max}
+                        value={bookAuthor}
+                        onChange={(e) => setBookAuthor(e.target.value)}
+                        placeholder="Author or Department"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        External PDF URL (https:// or Google Drive)
+                      </label>
+                      <input
+                        type="url"
+                        maxLength={FIELD_LIMITS.bookPdfUrl.max}
+                        value={bookPdfUrl}
+                        onChange={(e) => setBookPdfUrl(e.target.value)}
+                        placeholder="https://drive.google.com/file/d/.../view"
+                        className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg"
+                      />
+                    </div>
+                  </div>
+                  <CoverImageField
+                    value={bookCoverUrl}
+                    onChange={setBookCoverUrl}
+                    label="Book Cover Image (Optional)"
+                  />
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bookIsDemo}
+                      onChange={(e) => setBookIsDemo(e.target.checked)}
+                      className="rounded border-slate-300"
+                    />
+                    <span>Mark as Demo / Sample Book</span>
+                  </label>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBookFormOpen(false)}
+                      className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={bookSaving}
+                      className="px-4 py-2 text-xs font-semibold text-white bg-[#0f1e36] hover:bg-[#173c5f] disabled:opacity-50 rounded-lg"
+                    >
+                      {bookSaving ? 'Saving...' : editingBookId ? 'Save Changes' : 'Add Book'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {libraryBooks.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-8">
+                  No library books in Firebase yet. Click “Add New Book” to add one.
+                </p>
+              ) : (
+                <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
+                  {libraryBooks.map((b) => (
+                    <div key={b.id} className="p-3.5 sm:p-4 flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3 min-w-0">
+                        {b.coverUrl && (
+                          <img
+                            src={b.coverUrl}
+                            alt=""
+                            className="hidden sm:block w-10 h-14 rounded object-cover border border-slate-200 shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-[11px] text-slate-500 flex flex-wrap items-center gap-1.5">
+                            <span className="font-semibold text-[#1d4ed8]">{b.category}</span>
+                            {b.isDemo && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 rounded">
+                                Demo
+                              </span>
+                            )}
+                            <span>
+                              · {hasAvailablePdf(b.pdfUrl) ? 'PDF linked' : 'No PDF link yet'}
+                            </span>
+                          </p>
+                          <p className="mt-0.5 text-sm font-semibold text-slate-900">{b.title}</p>
+                          <p className="text-xs text-slate-600 line-clamp-1">{b.author}</p>
+                        </div>
+                      </div>
+                      {!b.isPreviewOnly && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditBook(b)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0f1e36] bg-slate-100 hover:bg-slate-200 rounded-lg"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPendingDelete({
+                                type: 'Library Book',
+                                item: b,
+                                label: b.title,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Delete</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -1236,6 +1553,10 @@ export function AdminPanelModal({
               await onDeleteResult(pendingDelete.item);
               if (editingResultId === pendingDelete.item.id) setResultFormOpen(false);
               flash('Result deleted from Firebase.');
+            } else if (pendingDelete.type === 'Library Book') {
+              await onDeleteBook(pendingDelete.item);
+              if (editingBookId === pendingDelete.item.id) setBookFormOpen(false);
+              flash('Library book deleted from Firebase.');
             } else {
               await onDeleteArticle(pendingDelete.item);
               if (editingMagId === pendingDelete.item.id) setMagFormOpen(false);

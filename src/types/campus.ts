@@ -1,4 +1,12 @@
-export type CampusTab = 'home' | 'routine' | 'notice' | 'teachers' | 'results' | 'magazine' | 'more';
+export type CampusTab =
+  | 'home'
+  | 'routine'
+  | 'notice'
+  | 'teachers'
+  | 'results'
+  | 'magazine'
+  | 'library'
+  | 'more';
 
 export type DayOfWeek = 'Sun' | 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Sat';
 export type NoticeCategory = 'Academics' | 'Examinations' | 'Clubs' | 'Administration';
@@ -169,6 +177,19 @@ export interface PrincipalProfile {
   isStarter?: boolean;
 }
 
+export interface LibraryBook {
+  id: string;
+  authorId: string;
+  title: string;
+  author: string;
+  category: string;
+  coverUrl: string;
+  pdfUrl: string;
+  isDemo: boolean;
+  visibility: 'campus';
+  isPreviewOnly?: boolean;
+}
+
 export const ALL_SEMESTERS: SemesterName[] = [
   'Semester 1',
   'Semester 2',
@@ -217,6 +238,11 @@ export const FIELD_LIMITS = {
   attachmentMaxBytes: 700000,
   attachmentMaxDataUrl: 950000,
   sheetTitle: { min: 3, max: 140 },
+  bookTitle: { min: 2, max: 140 },
+  bookAuthor: { min: 2, max: 100 },
+  bookCategory: { min: 2, max: 60 },
+  bookCoverUrl: { min: 0, max: 100000 },
+  bookPdfUrl: { min: 0, max: 1000 },
 } as const;
 
 export function clampText(value: string, max: number): string {

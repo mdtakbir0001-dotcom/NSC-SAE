@@ -769,6 +769,73 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "LibraryBook": {
+      "title": "LibraryBook",
+      "description": "Metadata for a college digital library book pointing to an externally hosted PDF URL.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "author": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 60
+        },
+        "coverUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100000,
+          "description": "Optional book cover URL: empty, https:// URL, /assets/ path, or bounded compressed image data URL."
+        },
+        "pdfUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000,
+          "description": "Optional external PDF URL (https:// only)."
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["campus"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorId",
+        "title",
+        "author",
+        "category",
+        "coverUrl",
+        "pdfUrl",
+        "isDemo",
+        "visibility",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -804,9 +871,13 @@
       "schema": { "$ref": "#/entities/CampusAttachment" },
       "description": "Uploaded PDF or image payloads fetched on demand when opening an attachment."
     },
+    "/libraryBooks/{bookId}": {
+      "schema": { "$ref": "#/entities/LibraryBook" },
+      "description": "College digital library book metadata (externally hosted PDF URLs) visible across campus and managed by admins."
+    },
     "/collegeInfo/{docId}": {
       "schema": { "$ref": "#/entities/PrincipalProfile" },
-      "description": "Public college singleton info documents managed by admins (docId: principal, seedStatus, officialRoutine)."
+      "description": "Public college singleton info documents managed by admins (docId: principal, seedStatus, librarySeedStatus, officialRoutine)."
     }
   }
 }

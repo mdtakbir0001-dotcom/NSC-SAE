@@ -61,6 +61,38 @@ const JS_DAY_TO_COLLEGE: Record<number, DayOfWeek> = {
   6: 'Sat',
 };
 
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function normalizeTimeValue(value: string | undefined, fallback: string): string {
+  if (!value) return fallback;
+  const trimmed = value.trim();
+  const match = /^(\d{1,2}):(\d{2})$/.exec(trimmed);
+  if (!match) return fallback;
+  const hh = match[1].padStart(2, '0');
+  const mm = match[2];
+  const candidate = `${hh}:${mm}`;
+  return TIME_PATTERN.test(candidate) ? candidate : fallback;
+}
+
+function formatReadableError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error) || !err.message) return fallback;
+  const raw = err.message.trim();
+  if (raw.startsWith('{') && raw.includes('"error"')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed.error) {
+        if (/permission|denied/i.test(parsed.error)) {
+          return 'Permission denied. Please make sure you are signed in with your authorized Admin account.';
+        }
+        return parsed.error;
+      }
+    } catch {
+      return fallback;
+    }
+  }
+  return raw;
+}
+
 type RoutineSectionTab = 'class' | 'official';
 
 export function ClassRoutineView({
@@ -81,10 +113,8 @@ export function ClassRoutineView({
   const [sectionTab, setSectionTab] = useState<RoutineSectionTab>('class');
   const [selectedDay, setSelectedDay] = useState<DayOfWeek | 'All'>('All');
 
-  // Admin Class Routine form state
-  const [showSlotForm, setShowSlotForm] = useState(false);
-  const [editingSlotId, setEditingSlotId] = useState<string | null>(null);
-  const [editingRoom, setEditingRoom] = useState('');
+  // Admin Add Routine form state (kept separate from Edit modal so updates never create duplicates)
+  const [showAddForm, setShowAddForm] = useState(false);
   const [code, setCode] = useState('');
   const [title, setTitle] = useState('');
   const [instructor, setInstructor] = useState('');
@@ -93,6 +123,18 @@ export function ClassRoutineView({
   const [endTime, setEndTime] = useState('11:00');
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  // Admin Edit Routine modal state
+  const [editingSlot, setEditingSlot] = useState<RoutineSlot | null>(null);
+  const [editDayOfWeek, setEditDayOfWeek] = useState<DayOfWeek>('Sun');
+  const [editStartTime, setEditStartTime] = useState('10:00');
+  const [editEndTime, setEditEndTime] = useState('11:00');
+  const [editCode, setEditCode] = useState('');
+  const [editTitle, setEditTitle] = useState('');
+  const [editInstructor, setEditInstructor] = useState('');
+  const [editError, setEditError] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
   const [pendingDeleteSlot, setPendingDeleteSlot] = useState<RoutineSlot | null>(null);
 
   // Official Routine upload/preview state
@@ -188,23 +230,38 @@ export function ClassRoutineView({
     }, 3000);
   }
 
+  // Close Edit modal on Escape key
+  useEffect(() => {
+    if (!editingSlot) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !editSaving) {
+        setEditingSlot(null);
+        setEditError('');
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingSlot, editSaving]);
+
   function startEditingSlot(slot: RoutineSlot) {
-    setEditingSlotId(slot.id);
-    setEditingRoom(slot.room || 'NSC');
-    setCode(slot.code);
-    setTitle(slot.title);
-    setInstructor(slot.instructor);
-    setDayOfWeek(slot.dayOfWeek);
-    setStartTime(slot.startTime);
-    setEndTime(slot.endTime);
-    setFormError('');
-    setShowSlotForm(true);
-    setSectionTab('class');
+    setShowAddForm(false);
+    setEditingSlot(slot);
+    setEditDayOfWeek(slot.dayOfWeek);
+    setEditStartTime(normalizeTimeValue(slot.startTime, '10:00'));
+    setEditEndTime(normalizeTimeValue(slot.endTime, '11:00'));
+    setEditCode(slot.code);
+    setEditTitle(slot.title);
+    setEditInstructor(slot.instructor);
+    setEditError('');
   }
 
-  function resetSlotForm() {
-    setEditingSlotId(null);
-    setEditingRoom('');
+  function closeEditModal() {
+    if (editSaving) return;
+    setEditingSlot(null);
+    setEditError('');
+  }
+
+  function resetAddForm() {
     setCode('');
     setTitle('');
     setInstructor('');
@@ -212,41 +269,87 @@ export function ClassRoutineView({
     setStartTime('10:00');
     setEndTime('11:00');
     setFormError('');
-    setShowSlotForm(false);
+    setShowAddForm(false);
   }
 
-  async function handleSubmitSlot(e: FormEvent) {
+  async function handleSubmitAddSlot(e: FormEvent) {
     e.preventDefault();
     setFormError('');
-    if (code.trim().length < 2 || title.trim().length < 2 || instructor.trim().length < 2) {
-      setFormError('Please fill in code, subject, and teacher.');
+    const cleanCode = code.trim().toUpperCase();
+    const cleanTitle = title.trim();
+    const cleanInstructor = instructor.trim();
+    const cleanStart = normalizeTimeValue(startTime, '');
+    const cleanEnd = normalizeTimeValue(endTime, '');
+
+    if (cleanCode.length < 2 || cleanTitle.length < 2 || cleanInstructor.length < 2) {
+      setFormError('Please fill in code, subject, and teacher (minimum 2 characters each).');
+      return;
+    }
+    if (!TIME_PATTERN.test(cleanStart) || !TIME_PATTERN.test(cleanEnd)) {
+      setFormError('Please select valid start and end times.');
       return;
     }
 
-    const payload = {
-      code: code.trim().toUpperCase().slice(0, 20),
-      title: title.trim().slice(0, 120),
-      instructor: instructor.trim().slice(0, 80),
-      room: (editingRoom.trim() || 'NSC').slice(0, 40),
-      dayOfWeek,
-      startTime,
-      endTime,
-    };
-
     setSubmitting(true);
     try {
-      if (editingSlotId) {
-        await onUpdateSlot(editingSlotId, payload);
-        flash('Routine entry updated in Firebase.');
-      } else {
-        await onAddSlot(payload);
-        flash('Routine entry added to Firebase.');
-      }
-      resetSlotForm();
+      await onAddSlot({
+        code: cleanCode.slice(0, 20),
+        title: cleanTitle.slice(0, 120),
+        instructor: cleanInstructor.slice(0, 80),
+        room: 'NSC',
+        dayOfWeek,
+        startTime: cleanStart,
+        endTime: cleanEnd,
+      });
+      flash('Routine entry added to Firebase.');
+      resetAddForm();
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Unable to save routine entry.');
+      setFormError(formatReadableError(err, 'Unable to save routine entry. Please try again.'));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleSubmitEditSlot(e: FormEvent) {
+    e.preventDefault();
+    if (!editingSlot) return;
+    setEditError('');
+
+    const cleanCode = editCode.trim().toUpperCase();
+    const cleanTitle = editTitle.trim();
+    const cleanInstructor = editInstructor.trim();
+    const cleanStart = normalizeTimeValue(editStartTime, '');
+    const cleanEnd = normalizeTimeValue(editEndTime, '');
+
+    if (cleanCode.length < 2 || cleanTitle.length < 2 || cleanInstructor.length < 2) {
+      setEditError('Please fill in code, subject, and teacher (minimum 2 characters each).');
+      return;
+    }
+    if (!TIME_PATTERN.test(cleanStart) || !TIME_PATTERN.test(cleanEnd)) {
+      setEditError('Please select valid start and end times.');
+      return;
+    }
+
+    setEditSaving(true);
+    try {
+      await onUpdateSlot(editingSlot.id, {
+        code: cleanCode.slice(0, 20),
+        title: cleanTitle.slice(0, 120),
+        instructor: cleanInstructor.slice(0, 80),
+        room: (editingSlot.room || 'NSC').slice(0, 40),
+        dayOfWeek: editDayOfWeek,
+        startTime: cleanStart,
+        endTime: cleanEnd,
+      });
+      setEditingSlot(null);
+      setEditError('');
+      flash('Routine entry updated successfully.');
+    } catch (err) {
+      setEditError(
+        formatReadableError(err, 'Failed to update routine entry in Firebase. Please try again.'),
+      );
+    } finally {
+      setEditSaving(false);
     }
   }
 
@@ -394,31 +497,29 @@ export function ClassRoutineView({
                 <button
                   type="button"
                   onClick={() => {
-                    if (showSlotForm) {
-                      resetSlotForm();
+                    if (showAddForm) {
+                      resetAddForm();
                     } else {
-                      setEditingSlotId(null);
-                      setEditingRoom('NSC');
-                      setShowSlotForm(true);
+                      setShowAddForm(true);
                     }
                   }}
                   className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[42px] sm:min-h-0 text-xs sm:text-sm font-medium text-white bg-[#0f1e36] hover:bg-[#173c5f] rounded-lg transition-colors whitespace-nowrap"
                 >
-                  {showSlotForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                  <span>{showSlotForm ? 'Close Form' : 'Add Routine'}</span>
+                  {showAddForm ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                  <span>{showAddForm ? 'Close Form' : 'Add Routine'}</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Admin Add / Edit Form */}
-          {showSlotForm && isAdmin && (
+          {/* Admin Add Routine Form */}
+          {showAddForm && isAdmin && (
             <form
-              onSubmit={handleSubmitSlot}
+              onSubmit={handleSubmitAddSlot}
               className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4"
             >
               <h2 className="font-display text-lg font-semibold text-slate-900">
-                {editingSlotId ? 'Edit Routine Entry' : 'Add Routine Entry'}
+                Add Routine Entry
               </h2>
               {formError && (
                 <p className="text-xs sm:text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
@@ -504,7 +605,7 @@ export function ClassRoutineView({
               <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={resetSlotForm}
+                  onClick={resetAddForm}
                   className="w-full sm:w-auto px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-sm font-medium text-slate-600 hover:text-slate-900 rounded-lg"
                 >
                   Cancel
@@ -514,11 +615,7 @@ export function ClassRoutineView({
                   disabled={submitting}
                   className="w-full sm:w-auto px-5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-sm font-medium text-white bg-[#0f1e36] hover:bg-[#173c5f] disabled:opacity-50 rounded-lg transition-colors"
                 >
-                  {submitting
-                    ? 'Saving...'
-                    : editingSlotId
-                      ? 'Save Changes'
-                      : 'Save Routine Entry'}
+                  {submitting ? 'Saving...' : 'Save Routine Entry'}
                 </button>
               </div>
             </form>
@@ -601,6 +698,12 @@ export function ClassRoutineView({
                 </span>
               </div>
 
+              {feedback && (
+                <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium rounded-lg px-3.5 py-2">
+                  {feedback}
+                </div>
+              )}
+
               {liveSlots.length > 0 && (
                 <div className="border border-slate-200 rounded-xl divide-y divide-slate-100">
                   {[...liveSlots]
@@ -626,11 +729,12 @@ export function ClassRoutineView({
                           </p>
                           <p className="text-xs text-slate-600 truncate">{slot.instructor}</p>
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
                             onClick={() => startEditingSlot(slot)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#0f1e36] bg-slate-100 hover:bg-slate-200 rounded-lg"
+                            aria-label={`Edit ${slot.code} ${slot.title}`}
+                            className="inline-flex items-center gap-1 px-3 py-2 min-h-[38px] text-xs font-medium text-[#0f1e36] bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                             <span>Edit</span>
@@ -638,7 +742,8 @@ export function ClassRoutineView({
                           <button
                             type="button"
                             onClick={() => setPendingDeleteSlot(slot)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg"
+                            aria-label={`Delete ${slot.code} ${slot.title}`}
+                            className="inline-flex items-center gap-1 px-3 py-2 min-h-[38px] text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                             <span className="hidden sm:inline">Delete</span>
@@ -867,13 +972,204 @@ export function ClassRoutineView({
         </div>
       )}
 
+      {/* Immediate Edit Routine Modal (Admin Only) */}
+      {isAdmin && editingSlot && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-routine-modal-title"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 p-0 sm:p-4"
+          onClick={closeEditModal}
+        >
+          <div
+            className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-2xl w-full max-w-lg max-h-[92vh] flex flex-col shadow-2xl overflow-hidden pb-safe"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 bg-[#0f1e36] text-white flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h2
+                  id="edit-routine-modal-title"
+                  className="font-display text-lg font-semibold truncate"
+                >
+                  Edit Routine Entry
+                </h2>
+                <p className="text-xs text-slate-300 truncate">
+                  Updating {editingSlot.code} · {DAY_FULL_NAMES[editingSlot.dayOfWeek]}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditModal}
+                disabled={editSaving}
+                aria-label="Close edit dialog"
+                className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors shrink-0 disabled:opacity-50"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleSubmitEditSlot}
+              className="p-5 space-y-4 overflow-y-auto"
+            >
+              {editError && (
+                <p
+                  role="alert"
+                  className="text-xs sm:text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"
+                >
+                  {editError}
+                </p>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="edit-routine-day"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    Day
+                  </label>
+                  <select
+                    id="edit-routine-day"
+                    value={editDayOfWeek}
+                    onChange={(e) => setEditDayOfWeek(e.target.value as DayOfWeek)}
+                    className="w-full px-3 py-2.5 text-base sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f1e36] focus:bg-white"
+                  >
+                    {COLLEGE_DAYS.map((d) => (
+                      <option key={d} value={d}>
+                        {DAY_FULL_NAMES[d]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-routine-start"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    Start Time
+                  </label>
+                  <input
+                    id="edit-routine-start"
+                    type="time"
+                    required
+                    value={editStartTime}
+                    onChange={(e) => setEditStartTime(e.target.value)}
+                    className="w-full px-3 py-2.5 text-base sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f1e36] focus:bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-routine-end"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    End Time
+                  </label>
+                  <input
+                    id="edit-routine-end"
+                    type="time"
+                    required
+                    value={editEndTime}
+                    onChange={(e) => setEditEndTime(e.target.value)}
+                    className="w-full px-3 py-2.5 text-base sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f1e36] focus:bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-routine-code"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    Code
+                  </label>
+                  <input
+                    id="edit-routine-code"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={20}
+                    value={editCode}
+                    onChange={(e) => setEditCode(e.target.value)}
+                    placeholder="PHY-101"
+                    className="w-full px-3 py-2.5 text-base sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f1e36] focus:bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="edit-routine-teacher"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    Teacher
+                  </label>
+                  <input
+                    id="edit-routine-teacher"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    value={editInstructor}
+                    onChange={(e) => setEditInstructor(e.target.value)}
+                    placeholder="Mr. Rahman"
+                    className="w-full px-3 py-2.5 text-base sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f1e36] focus:bg-white"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label
+                    htmlFor="edit-routine-subject"
+                    className="block text-xs font-medium text-slate-600 mb-1"
+                  >
+                    Subject
+                  </label>
+                  <input
+                    id="edit-routine-subject"
+                    type="text"
+                    required
+                    minLength={2}
+                    maxLength={120}
+                    value={editTitle}
+                    onChange={(e) => setEditTitle(e.target.value)}
+                    placeholder="Physics"
+                    className="w-full px-3 py-2.5 text-base sm:text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0f1e36] focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={closeEditModal}
+                  disabled={editSaving}
+                  className="w-full sm:w-auto px-4 py-2.5 min-h-[44px] sm:min-h-0 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-lg transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={editSaving}
+                  className="w-full sm:w-auto px-5 py-2.5 min-h-[44px] sm:min-h-0 text-sm font-semibold text-white bg-[#0f1e36] hover:bg-[#173c5f] disabled:opacity-50 rounded-lg transition-colors"
+                >
+                  {editSaving ? 'Saving Changes...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
       {pendingDeleteSlot && (
         <ConfirmDeleteModal
           itemType="Routine Entry"
           itemName={`${DAY_FULL_NAMES[pendingDeleteSlot.dayOfWeek]} ${pendingDeleteSlot.startTime}–${pendingDeleteSlot.endTime} · ${pendingDeleteSlot.code} (${pendingDeleteSlot.title})`}
           onConfirm={async () => {
             await onDeleteSlot(pendingDeleteSlot.id);
-            if (editingSlotId === pendingDeleteSlot.id) resetSlotForm();
+            if (editingSlot?.id === pendingDeleteSlot.id) {
+              setEditingSlot(null);
+              setEditError('');
+            }
             flash('Routine entry deleted from Firebase.');
           }}
           onCancel={() => setPendingDeleteSlot(null)}

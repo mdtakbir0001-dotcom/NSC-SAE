@@ -24,6 +24,10 @@ export default defineConfig(() => {
             /^\/__\/auth\//,
             /^\/api\//,
             /^\/firebase-applet-config\.json$/,
+            /^\/manifest\.webmanifest$/,
+            /^\/sw\.js$/,
+            /^\/dev-sw\.js$/,
+            /^\/workbox-.+\.js$/,
           ],
           globPatterns: [
             '**/*.{js,css,html,ico,svg,woff,woff2,webmanifest}',
@@ -33,15 +37,16 @@ export default defineConfig(() => {
           runtimeCaching: [
             {
               urlPattern:
-                /^https:\/\/(firestore|identitytoolkit|securetoken|firebaseinstallations|firebase|firebasestorage|apis|accounts)\.googleapis\.com\/.*/i,
+                /^https:\/\/(firestore|identitytoolkit|securetoken|firebaseinstallations|firebase|firebasestorage|content-firebaseappcheck|www|apis|accounts|oauth2)\.googleapis\.com\/.*/i,
               handler: 'NetworkOnly',
             },
             {
-              urlPattern: /^https:\/\/accounts\.google\.com\/.*/i,
+              urlPattern: /^https:\/\/(accounts|securetoken|firebase|drive|docs)\.google\.com\/.*/i,
               handler: 'NetworkOnly',
             },
             {
-              urlPattern: /^https:\/\/[^/]+\.(firebaseio\.com|firebasedatabase\.app)\/.*/i,
+              urlPattern:
+                /^https:\/\/[^/]+\.(firebaseio\.com|firebasedatabase\.app|firebaseapp\.com|web\.app)\/.*/i,
               handler: 'NetworkOnly',
             },
             {
